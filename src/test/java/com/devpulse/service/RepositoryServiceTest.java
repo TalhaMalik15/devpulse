@@ -5,16 +5,14 @@ import com.devpulse.github.GitHubClient;
 import com.devpulse.github.GitHubRateLimitException;
 import com.devpulse.github.RepositoryNotFoundException;
 import com.devpulse.model.GitRepository;
+import com.devpulse.testsupport.MutableClock;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
-import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.ZoneId;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 
@@ -217,35 +215,5 @@ class RepositoryServiceTest {
     })
     void acceptsValidNames(String owner, String name) {
         assertDoesNotThrow(() -> service.findByFullName(owner, name));
-    }
-
-    // ---------------------------------------------------------------- test helper
-
-    /** A clock we can move forward by hand. */
-    private static final class MutableClock extends Clock {
-        private Instant now;
-
-        MutableClock(Instant start) {
-            this.now = start;
-        }
-
-        void advance(Duration duration) {
-            now = now.plus(duration);
-        }
-
-        @Override
-        public Instant instant() {
-            return now;
-        }
-
-        @Override
-        public ZoneId getZone() {
-            return ZoneOffset.UTC;
-        }
-
-        @Override
-        public Clock withZone(ZoneId zone) {
-            return this;
-        }
     }
 }

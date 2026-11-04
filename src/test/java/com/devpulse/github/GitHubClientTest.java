@@ -1,6 +1,8 @@
 package com.devpulse.github;
 
 import com.devpulse.model.GitRepository;
+import com.devpulse.model.Issue;
+import com.devpulse.model.PullRequest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
@@ -59,9 +61,13 @@ class GitHubClientTest {
 
     /** Builds a client whose HTTP requests go to the fake server instead of the network. */
     private GitHubClient clientWithToken(String token) {
+        return newClient(token, 3);
+    }
+
+    private GitHubClient newClient(String token, int maxPages) {
         RestClient.Builder builder = RestClient.builder();
         server = MockRestServiceServer.bindTo(builder).build();
-        return new GitHubClient(builder, BASE_URL, token);
+        return new GitHubClient(builder, BASE_URL, token, maxPages);
     }
 
     // ---------------------------------------------------------------- success
@@ -200,5 +206,164 @@ class GitHubClientTest {
         GitHubApiException e = assertThrows(GitHubApiException.class,
                 () -> client.fetchRepository("facebook", "react"));
         assertThat(e.getCause()).isInstanceOf(ResourceAccessException.class);
+    }
+
+    // ================================================================ issues and pull requests
+
+    private static final String ISSUES_PAGE_1 =
+            BASE_URL + "/repos/facebook/react/issues?state=open&sort=created&direction=asc&per_page=100";
+    private static final String ISSUES_PAGE_2 =
+            BASE_URL + "/repositories/10270250/issues?state=open&sort=created&direction=asc&per_page=100&page=2";
+    private static final String PULLS_PAGE_1 =
+            BASE_URL + "/repos/facebook/react/pulls?state=open&sort=created&direction=asc&per_page=100";
+
+    /** A Link header the way GitHub formats it, pointing at the given next page. */
+    private static HttpHeaders linkTo(String nextUrl) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.add(HttpHeaders.LINK, "<" + nextUrl + ">; rel=\"next\", <" + nextUrl + ">; rel=\"last\"");
+        return headers;
+    }
+
+    private static String issueJson(int number) {
+        return """
+                {"number": %d, "title": "Issue %d", "user": {"login": "alice"},
+                 "html_url": "https://github.com/facebook/react/issues/%d",
+                 "created_at": "2026-09-01T00:00:00Z", "updated_at": "2026-10-01T00:00:00Z",
+                 "comments": 4, "labels": [{"name": "bug"}, {"name": "help wanted"}]}
+                """.formatted(number, number, number);
+    }
+
+    /** What GitHub's issues endpoint returns for a pull request: an issue with a "pull_request" field. */
+    private static String pullRequestDisguisedAsIssueJson(int number) {
+        return """
+                {"number": %d, "title": "PR %d", "user": {"login": "bob"},
+                 "pull_request": {"url": "https://api.github.com/repos/facebook/react/pulls/%d"}}
+                """.formatted(number, number, number);
+    }
+
+    @Test
+    void issuesFollowPaginationAndExcludePullRequests() {
+        server.expect(requestTo(ISSUES_PAGE_1))
+                .andRespond(withSuccess("[" + issueJson(1) + "," + pullRequestDisguisedAsIssueJson(2) + "]",
+                        MediaType.APPLICATION_JSON).headers(linkTo(ISSUES_PAGE_2)));
+        server.expect(requestTo(ISSUES_PAGE_2))
+                .andRespond(withSuccess("[" + issueJson(3) + "]", MediaType.APPLICATION_JSON));   // no Link: last page
+
+        PagedResult<Issue> result = client.fetchOpenIssues("facebook", "react");
+
+        assertThat(result.items()).extracting(Issue::number).containsExactly(1, 3);
+        assertThat(result.truncated()).isFalse();
+        Issue first = result.items().get(0);
+        assertThat(first.author()).isEqualTo("alice");
+        assertThat(first.comments()).isEqualTo(4);
+        assertThat(first.labels()).containsExactly("bug", "help wanted");
+        assertThat(first.createdAt()).isEqualTo(Instant.parse("2026-09-01T00:00:00Z"));
+        server.verify();
+    }
+
+    @Test
+    void stopsAtPageLimitAndReportsTruncation() {
+        GitHubClient onePage = newClient("", 1);
+        server.expect(requestTo(ISSUES_PAGE_1))
+                .andRespond(withSuccess("[" + issueJson(1) + "]", MediaType.APPLICATION_JSON)
+                        .headers(linkTo(ISSUES_PAGE_2)));
+
+        PagedResult<Issue> result = onePage.fetchOpenIssues("facebook", "react");
+
+        assertThat(result.items()).hasSize(1);
+        assertThat(result.truncated()).isTrue();
+        server.verify();                           // page 2 was never requested
+    }
+
+    @Test
+    void refusesPaginationLinkToAnotherHost() {
+        // If we followed this, our GitHub token would be sent to evil.example.com.
+        server.expect(requestTo(ISSUES_PAGE_1))
+                .andRespond(withSuccess("[]", MediaType.APPLICATION_JSON)
+                        .headers(linkTo("https://evil.example.com/steal?page=2")));
+
+        GitHubApiException e = assertThrows(GitHubApiException.class,
+                () -> client.fetchOpenIssues("facebook", "react"));
+        assertThat(e.getMessage()).contains("another host");
+        server.verify();
+    }
+
+    @Test
+    void refusesPaginationLinkThatDowngradesToHttp() {
+        server.expect(requestTo(ISSUES_PAGE_1))
+                .andRespond(withSuccess("[]", MediaType.APPLICATION_JSON)
+                        .headers(linkTo("http://api.github.com/repositories/1/issues?page=2")));
+
+        assertThrows(GitHubApiException.class, () -> client.fetchOpenIssues("facebook", "react"));
+    }
+
+    @Test
+    void repositoryWithIssuesDisabledHasNoIssues() {
+        server.expect(requestTo(ISSUES_PAGE_1)).andRespond(withStatus(HttpStatus.GONE));
+
+        PagedResult<Issue> result = client.fetchOpenIssues("facebook", "react");
+
+        assertThat(result.items()).isEmpty();
+        assertThat(result.truncated()).isFalse();
+    }
+
+    @Test
+    void issuesForUnknownRepoAreNotFound() {
+        server.expect(requestTo(BASE_URL + "/repos/nobody/nothing/issues?state=open&sort=created&direction=asc&per_page=100"))
+                .andRespond(withStatus(HttpStatus.NOT_FOUND));
+
+        assertThrows(RepositoryNotFoundException.class, () -> client.fetchOpenIssues("nobody", "nothing"));
+    }
+
+    @Test
+    void rateLimitOnALaterPageFailsTheWholeRequest() {
+        HttpHeaders limited = new HttpHeaders();
+        limited.add("x-ratelimit-remaining", "0");
+        server.expect(requestTo(ISSUES_PAGE_1))
+                .andRespond(withSuccess("[" + issueJson(1) + "]", MediaType.APPLICATION_JSON)
+                        .headers(linkTo(ISSUES_PAGE_2)));
+        server.expect(requestTo(ISSUES_PAGE_2)).andRespond(withStatus(HttpStatus.FORBIDDEN).headers(limited));
+
+        // Half a list would make the analytics silently wrong, so the whole call fails.
+        assertThrows(GitHubRateLimitException.class, () -> client.fetchOpenIssues("facebook", "react"));
+    }
+
+    @Test
+    void issueWithMissingOptionalFieldsIsHandled() {
+        server.expect(requestTo(ISSUES_PAGE_1))
+                .andRespond(withSuccess("[{\"number\": 9, \"title\": \"Orphan\", \"user\": null, \"labels\": null}]",
+                        MediaType.APPLICATION_JSON));
+
+        Issue issue = client.fetchOpenIssues("facebook", "react").items().get(0);
+
+        assertThat(issue.author()).isNull();
+        assertThat(issue.labels()).isEmpty();
+        assertThat(issue.createdAt()).isNull();
+    }
+
+    @Test
+    void pullRequestsAreParsedWithReviewers() {
+        server.expect(requestTo(PULLS_PAGE_1))
+                .andRespond(withSuccess("""
+                        [{"number": 42, "title": "Add feature", "user": {"login": "bob"},
+                          "html_url": "https://github.com/facebook/react/pull/42",
+                          "created_at": "2026-10-20T00:00:00Z", "updated_at": "2026-10-25T00:00:00Z",
+                          "draft": false,
+                          "requested_reviewers": [{"login": "carol"}],
+                          "requested_teams": [{"slug": "core-team"}]},
+                         {"number": 43, "title": "WIP", "user": {"login": "dan"}, "draft": true,
+                          "requested_reviewers": [], "requested_teams": []}]
+                        """, MediaType.APPLICATION_JSON));
+
+        PagedResult<PullRequest> result = client.fetchOpenPullRequests("facebook", "react");
+
+        assertThat(result.items()).hasSize(2);
+        PullRequest pr = result.items().get(0);
+        assertThat(pr.number()).isEqualTo(42);
+        assertThat(pr.author()).isEqualTo("bob");
+        assertThat(pr.draft()).isFalse();
+        assertThat(pr.requestedReviewers()).containsExactly("carol");
+        assertThat(pr.requestedTeams()).containsExactly("core-team");
+        assertThat(result.items().get(1).draft()).isTrue();
     }
 }

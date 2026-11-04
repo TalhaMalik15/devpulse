@@ -1,18 +1,28 @@
 package com.devpulse.github;
 
 import com.devpulse.model.GitRepository;
+import com.devpulse.model.Issue;
+import com.devpulse.model.PullRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatusCode;
+import org.springframework.http.ResponseEntity;
 import org.springframework.http.client.ClientHttpResponse;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 
 import java.io.IOException;
+import java.net.URI;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * The only class in DevPulse that talks to GitHub over HTTP.
@@ -29,17 +39,44 @@ public class GitHubClient {
 
     private static final Logger log = LoggerFactory.getLogger(GitHubClient.class);
 
+    /** GitHub's maximum page size for list endpoints. */
+    static final int PER_PAGE = 100;
+
+    /** Oldest first: if we hit the page limit, we keep the items that have waited longest. */
+    private static final String ISSUES_URI =
+            "/repos/{owner}/{name}/issues?state=open&sort=created&direction=asc&per_page={perPage}";
+    private static final String PULLS_URI =
+            "/repos/{owner}/{name}/pulls?state=open&sort=created&direction=asc&per_page={perPage}";
+
+    /** Matches the next-page entry of a Link header:  <https://...&page=2>; rel="next" */
+    private static final Pattern NEXT_LINK = Pattern.compile("<([^>]+)>\\s*;\\s*rel=\"next\"");
+
+    private static final ParameterizedTypeReference<List<GitHubIssueResponse>> ISSUE_LIST =
+            new ParameterizedTypeReference<>() { };
+    private static final ParameterizedTypeReference<List<GitHubPullResponse>> PULL_LIST =
+            new ParameterizedTypeReference<>() { };
+
     private final RestClient restClient;
+    private final URI baseUri;
+    private final int maxPages;
 
     /**
-     * @param builder Spring's pre-configured HTTP client builder (knows JSON, has our timeouts)
-     * @param baseUrl from application.properties: github.api-base-url
-     * @param token   optional personal access token; raises the rate limit from 60 to 5,000 requests/hour.
-     *                It is only ever sent to baseUrl and is never logged.
+     * @param builder  Spring's pre-configured HTTP client builder (knows JSON, has our timeouts)
+     * @param baseUrl  from application.properties: github.api-base-url
+     * @param token    optional personal access token; raises the rate limit from 60 to 5,000 requests/hour.
+     *                 It is only ever sent to baseUrl and is never logged.
+     * @param maxPages most pages fetched per list (each page = up to 100 items = 1 request)
      */
     public GitHubClient(RestClient.Builder builder,
                         @Value("${github.api-base-url}") String baseUrl,
-                        @Value("${github.token:}") String token) {
+                        @Value("${github.token:}") String token,
+                        @Value("${github.max-pages:3}") int maxPages) {
+        if (maxPages < 1) {
+            throw new IllegalArgumentException("github.max-pages must be at least 1");
+        }
+        this.baseUri = URI.create(baseUrl);
+        this.maxPages = maxPages;
+
         builder.baseUrl(baseUrl)
                 .defaultHeader(HttpHeaders.ACCEPT, "application/vnd.github+json")
                 .defaultHeader(HttpHeaders.USER_AGENT, "DevPulse")   // GitHub asks every client to identify itself
@@ -52,6 +89,8 @@ public class GitHubClient {
         }
         this.restClient = builder.build();
     }
+
+    // ================================================================ public API
 
     /**
      * Fetch one repository's metadata.
@@ -69,7 +108,6 @@ public class GitHubClient {
                     .onStatus(HttpStatusCode::isError, (request, response) -> handleError(response, owner, name))
                     .body(GitHubRepoResponse.class);             // JSON -> Java record
         } catch (ResourceAccessException e) {
-            // Network-level failure: DNS, timeout, no internet.
             throw new GitHubApiException("Could not reach GitHub: " + e.getMessage(), e);
         }
         if (body == null) {
@@ -78,6 +116,116 @@ public class GitHubClient {
         return body.toModel();
     }
 
+    /**
+     * Open issues, oldest first, excluding pull requests. A repository with issues
+     * disabled has no issues, so it returns an empty result rather than an error.
+     */
+    public PagedResult<Issue> fetchOpenIssues(String owner, String name) {
+        PagedResult<GitHubIssueResponse> raw;
+        try {
+            raw = fetchPages(ISSUES_URI, owner, name, ISSUE_LIST);
+        } catch (ResourceGoneException e) {
+            return new PagedResult<>(List.of(), false);
+        }
+        List<Issue> issues = raw.items().stream()
+                .filter(item -> !item.representsPullRequest())   // the issues endpoint mixes in PRs
+                .map(GitHubIssueResponse::toModel)
+                .toList();
+        return new PagedResult<>(issues, raw.truncated());
+    }
+
+    /** Open pull requests, oldest first. */
+    public PagedResult<PullRequest> fetchOpenPullRequests(String owner, String name) {
+        PagedResult<GitHubPullResponse> raw = fetchPages(PULLS_URI, owner, name, PULL_LIST);
+        return new PagedResult<>(raw.items().stream().map(GitHubPullResponse::toModel).toList(), raw.truncated());
+    }
+
+    // ================================================================ pagination
+
+    /**
+     * Fetch up to maxPages pages, following GitHub's Link header from one page to the next.
+     *
+     * We follow the link GitHub gives us instead of building "?page=2" ourselves, because that is
+     * what GitHub documents and it keeps working if their URL format changes.
+     */
+    private <T> PagedResult<T> fetchPages(String uriTemplate, String owner, String name,
+                                          ParameterizedTypeReference<List<T>> type) {
+        List<T> items = new ArrayList<>();
+        URI next = null;
+        for (int page = 1; page <= maxPages; page++) {
+            RestClient.RequestHeadersSpec<?> request = (page == 1)
+                    ? restClient.get().uri(uriTemplate, owner, name, PER_PAGE)
+                    : restClient.get().uri(next);
+            ResponseEntity<List<T>> response = send(request, owner, name, type);
+
+            List<T> body = response.getBody();
+            if (body != null) {
+                body.stream().filter(Objects::nonNull).forEach(items::add);
+            }
+            next = nextPageLink(response.getHeaders());
+            if (next == null) {
+                return new PagedResult<>(items, false);      // that was the last page
+            }
+        }
+        log.info("Stopped after {} pages for {}/{}; results are truncated", maxPages, owner, name);
+        return new PagedResult<>(items, true);
+    }
+
+    private <T> ResponseEntity<List<T>> send(RestClient.RequestHeadersSpec<?> request, String owner, String name,
+                                             ParameterizedTypeReference<List<T>> type) {
+        try {
+            return request.retrieve()
+                    .onStatus(HttpStatusCode::isError, (req, response) -> handleError(response, owner, name))
+                    .toEntity(type);
+        } catch (ResourceAccessException e) {
+            throw new GitHubApiException("Could not reach GitHub: " + e.getMessage(), e);
+        }
+    }
+
+    /**
+     * The next page's URL from the Link header, or null on the last page.
+     *
+     * SECURITY: every request carries our token, so we only follow links that point back to the
+     * same scheme, host and port as the configured GitHub API. A link anywhere else is refused,
+     * which stops a bad or tampered response from sending our token to another server.
+     */
+    private URI nextPageLink(HttpHeaders headers) {
+        List<String> values = headers.getOrEmpty(HttpHeaders.LINK);
+        if (values.isEmpty()) {
+            return null;
+        }
+        Matcher matcher = NEXT_LINK.matcher(String.join(",", values));
+        if (!matcher.find()) {
+            return null;
+        }
+
+        URI next;
+        try {
+            next = URI.create(matcher.group(1));
+        } catch (IllegalArgumentException e) {
+            throw new GitHubApiException("GitHub sent a malformed pagination link");
+        }
+        if (!sameOrigin(next, baseUri)) {
+            throw new GitHubApiException("Refusing to follow a pagination link to another host: " + next.getHost());
+        }
+        return next;
+    }
+
+    private static boolean sameOrigin(URI a, URI b) {
+        return a.getScheme() != null && a.getScheme().equalsIgnoreCase(b.getScheme())
+                && a.getHost() != null && a.getHost().equalsIgnoreCase(b.getHost())
+                && effectivePort(a) == effectivePort(b);
+    }
+
+    private static int effectivePort(URI uri) {
+        if (uri.getPort() != -1) {
+            return uri.getPort();
+        }
+        return "http".equalsIgnoreCase(uri.getScheme()) ? 80 : 443;
+    }
+
+    // ================================================================ errors
+
     /** Turn GitHub's HTTP error codes into exceptions that mean something to our app. */
     private void handleError(ClientHttpResponse response, String owner, String name) throws IOException {
         int status = response.getStatusCode().value();
@@ -85,6 +233,9 @@ public class GitHubClient {
 
         if (status == 404) {
             throw new RepositoryNotFoundException(owner, name);
+        }
+        if (status == 410) {
+            throw new ResourceGoneException(owner, name);     // e.g. issues are disabled for this repo
         }
         if (status == 401) {
             throw new GitHubApiException("GitHub rejected the access token (HTTP 401); check GITHUB_TOKEN");
@@ -104,6 +255,13 @@ public class GitHubClient {
         }
 
         throw new GitHubApiException("GitHub returned HTTP " + status + " for " + owner + "/" + name);
+    }
+
+    /** HTTP 410 Gone. Only meaningful inside this class, so it's private. */
+    private static final class ResourceGoneException extends GitHubApiException {
+        ResourceGoneException(String owner, String name) {
+            super("GitHub returned HTTP 410 (gone) for " + owner + "/" + name);
+        }
     }
 
     /** x-ratelimit-reset is seconds since 1970 (a Unix timestamp). Returns null if absent or malformed. */
