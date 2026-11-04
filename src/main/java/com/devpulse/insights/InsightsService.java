@@ -81,15 +81,23 @@ public class InsightsService {
     public RepositorySummary summary(String owner, String name) {
         PagedResult<Issue> issues = loadIssues(owner, name);
         PagedResult<PullRequest> pulls = loadPulls(owner, name);
-        Instant now = clock.instant();
+        return summarize(owner + "/" + name, issues, pulls, clock.instant());
+    }
 
+    /**
+     * The summary calculation on its own, with no fetching or caching: data in, numbers out.
+     * The sync job uses this directly with freshly fetched data, so a snapshot can never be
+     * built from a stale cached copy.
+     */
+    public RepositorySummary summarize(String repository, PagedResult<Issue> issues,
+                                       PagedResult<PullRequest> pulls, Instant now) {
         List<IssueView> issueViews = issues.items().stream().map(i -> toView(i, now)).toList();
         List<PullRequestView> pullViews = pulls.items().stream().map(p -> toView(p, now)).toList();
         List<PullRequestView> readyPulls = pullViews.stream().filter(p -> !p.draft()).toList();
         List<PullRequestView> waiting = pullViews.stream().filter(PullRequestView::waitingForReview).toList();
 
         return new RepositorySummary(
-                owner + "/" + name,
+                repository,
                 now,
                 issueViews.size(),
                 (int) issueViews.stream().filter(IssueView::stale).count(),

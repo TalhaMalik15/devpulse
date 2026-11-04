@@ -1,8 +1,10 @@
 package com.devpulse.github;
 
+import com.devpulse.model.FirstReview;
 import com.devpulse.model.GitRepository;
 import com.devpulse.model.Issue;
 import com.devpulse.model.PullRequest;
+import com.devpulse.model.PullRequestActivity;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -19,8 +21,10 @@ import java.io.IOException;
 import java.net.URI;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -47,6 +51,12 @@ public class GitHubClient {
             "/repos/{owner}/{name}/issues?state=open&sort=created&direction=asc&per_page={perPage}";
     private static final String PULLS_URI =
             "/repos/{owner}/{name}/pulls?state=open&sort=created&direction=asc&per_page={perPage}";
+    /** All states, most recently updated first: new, changed, closed and merged PRs all surface here. */
+    private static final String RECENT_PULLS_URI =
+            "/repos/{owner}/{name}/pulls?state=all&sort=updated&direction=desc&per_page={perPage}";
+    /** Reviews come back oldest first. */
+    private static final String REVIEWS_URI =
+            "/repos/{owner}/{name}/pulls/{number}/reviews?per_page={perPage}";
 
     /** Matches the next-page entry of a Link header:  <https://...&page=2>; rel="next" */
     private static final Pattern NEXT_LINK = Pattern.compile("<([^>]+)>\\s*;\\s*rel=\"next\"");
@@ -54,6 +64,8 @@ public class GitHubClient {
     private static final ParameterizedTypeReference<List<GitHubIssueResponse>> ISSUE_LIST =
             new ParameterizedTypeReference<>() { };
     private static final ParameterizedTypeReference<List<GitHubPullResponse>> PULL_LIST =
+            new ParameterizedTypeReference<>() { };
+    private static final ParameterizedTypeReference<List<GitHubReviewResponse>> REVIEW_LIST =
             new ParameterizedTypeReference<>() { };
 
     private final RestClient restClient;
@@ -138,6 +150,42 @@ public class GitHubClient {
     public PagedResult<PullRequest> fetchOpenPullRequests(String owner, String name) {
         PagedResult<GitHubPullResponse> raw = fetchPages(PULLS_URI, owner, name, PULL_LIST);
         return new PagedResult<>(raw.items().stream().map(GitHubPullResponse::toModel).toList(), raw.truncated());
+    }
+
+    /**
+     * The 100 most recently updated pull requests in any state: one request. Run every sync, this
+     * picks up every new PR and every PR that changed (marked ready, closed, merged) since last time.
+     */
+    public List<PullRequestActivity> fetchRecentPullRequests(String owner, String name) {
+        List<GitHubPullResponse> body =
+                send(restClient.get().uri(RECENT_PULLS_URI, owner, name, PER_PAGE), owner, name, PULL_LIST).getBody();
+        if (body == null) {
+            return List.of();
+        }
+        return body.stream()
+                .filter(Objects::nonNull)
+                .filter(pr -> pr.createdAt() != null)        // can't measure anything without a start time
+                .map(GitHubPullResponse::toActivity)
+                .toList();
+    }
+
+    /**
+     * The earliest submitted review by a human other than {@code author}, or empty if there's none yet.
+     * Reads the first 100 reviews (one request); the first real review is virtually always among them.
+     *
+     * @throws RepositoryNotFoundException if the repository or the pull request no longer exists
+     */
+    public Optional<FirstReview> fetchFirstReview(String owner, String name, int number, String author) {
+        List<GitHubReviewResponse> body = send(restClient.get().uri(REVIEWS_URI, owner, name, number, PER_PAGE),
+                owner, name, REVIEW_LIST).getBody();
+        if (body == null) {
+            return Optional.empty();
+        }
+        return body.stream()
+                .filter(Objects::nonNull)
+                .filter(review -> review.isHumanReviewNotBy(author))
+                .min(Comparator.comparing(GitHubReviewResponse::submittedAt))
+                .map(review -> new FirstReview(review.user().login(), review.submittedAt()));
     }
 
     // ================================================================ pagination

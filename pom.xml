@@ -30,6 +30,38 @@
             <artifactId>spring-boot-starter-web</artifactId>
         </dependency>
 
+        <!-- JDBC + connection pool (HikariCP) + JdbcClient for writing plain SQL -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-jdbc</artifactId>
+        </dependency>
+
+        <!-- PostgreSQL driver: how Java talks to the database -->
+        <dependency>
+            <groupId>org.postgresql</groupId>
+            <artifactId>postgresql</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+
+        <!-- Flyway: applies the versioned SQL files in src/main/resources/db/migration
+             to the database on startup, so every environment has the same schema.
+             (Since Flyway 10, PostgreSQL support lives in its own module.) -->
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-core</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-database-postgresql</artifactId>
+        </dependency>
+
+        <!-- In-memory database for tests, so `mvn test` doesn't need PostgreSQL running -->
+        <dependency>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
+            <scope>test</scope>
+        </dependency>
+
         <!-- JUnit 5, Mockito, AssertJ, and Spring's MockMvc for testing -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

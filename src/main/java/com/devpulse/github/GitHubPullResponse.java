@@ -1,6 +1,7 @@
 package com.devpulse.github;
 
 import com.devpulse.model.PullRequest;
+import com.devpulse.model.PullRequestActivity;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -19,7 +20,9 @@ public record GitHubPullResponse(
         @JsonProperty("updated_at") Instant updatedAt,
         boolean draft,
         @JsonProperty("requested_reviewers") List<User> requestedReviewers,
-        @JsonProperty("requested_teams") List<Team> requestedTeams) {
+        @JsonProperty("requested_teams") List<Team> requestedTeams,
+        @JsonProperty("closed_at") Instant closedAt,
+        @JsonProperty("merged_at") Instant mergedAt) {
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record User(String login) {
@@ -36,5 +39,10 @@ public record GitHubPullResponse(
                 .filter(Objects::nonNull).map(Team::slug).filter(Objects::nonNull).toList();
         return new PullRequest(number, title, (user != null) ? user.login() : null, htmlUrl,
                 createdAt, updatedAt, draft, reviewers, teams);
+    }
+
+    public PullRequestActivity toActivity() {
+        return new PullRequestActivity(number, title, (user != null) ? user.login() : null,
+                createdAt, closedAt, mergedAt, draft);
     }
 }

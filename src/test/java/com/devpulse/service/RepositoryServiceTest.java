@@ -5,6 +5,7 @@ import com.devpulse.github.GitHubClient;
 import com.devpulse.github.GitHubRateLimitException;
 import com.devpulse.github.RepositoryNotFoundException;
 import com.devpulse.model.GitRepository;
+import com.devpulse.testsupport.InMemoryTrackedRepositoryStore;
 import com.devpulse.testsupport.MutableClock;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -42,6 +43,7 @@ class RepositoryServiceTest {
 
     private GitHubClient gitHub;
     private MutableClock clock;
+    private InMemoryTrackedRepositoryStore store;
     private RepositoryService service;
 
     @BeforeEach
@@ -56,7 +58,8 @@ class RepositoryServiceTest {
     }
 
     private RepositoryService newService(int maxCacheEntries, int maxTracked) {
-        return new RepositoryService(gitHub, clock, TTL_SECONDS, maxCacheEntries, maxTracked);
+        store = InMemoryTrackedRepositoryStore.with(STARS.keySet().toArray(String[]::new));
+        return new RepositoryService(gitHub, store, clock, TTL_SECONDS, maxCacheEntries, maxTracked);
     }
 
     private static GitRepository repo(String owner, String name) {
@@ -159,6 +162,27 @@ class RepositoryServiceTest {
         service.track("junit-team", "junit-framework");
 
         assertThat(service.findAll()).extracting(GitRepository::name).contains("junit-framework");
+    }
+
+    @Test
+    void trackStoresTheNameAsGitHubSpellsIt() {
+        when(gitHub.fetchRepository("JUNIT-TEAM", "Junit-Framework"))
+                .thenReturn(repo("junit-team", "junit-framework"));
+
+        service.track("JUNIT-TEAM", "Junit-Framework");
+
+        assertThat(store.find("junit-team", "junit-framework"))
+                .hasValueSatisfying(t -> assertThat(t.fullName()).isEqualTo("junit-team/junit-framework"));
+        assertThat(store.find("junit-team", "junit-framework").orElseThrow().trackedAt())
+                .isEqualTo(clock.instant());
+    }
+
+    @Test
+    void trackingTheSameRepoTwiceKeepsOneEntry() {
+        service.track("junit-team", "junit-framework");
+        service.track("Junit-Team", "JUNIT-FRAMEWORK");
+
+        assertThat(store.count()).isEqualTo(STARS.size() + 1);
     }
 
     @Test

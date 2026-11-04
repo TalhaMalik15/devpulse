@@ -3,6 +3,7 @@ package com.devpulse;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.context.annotation.Bean;
+import org.springframework.scheduling.annotation.EnableScheduling;
 
 import java.time.Clock;
 
@@ -11,8 +12,10 @@ import java.time.Clock;
  *
  * @SpringBootApplication tells Spring to scan this package (and sub-packages)
  * for controllers, services, etc., and wire them together automatically.
+ * @EnableScheduling activates @Scheduled methods (the hourly sync in SyncScheduler).
  */
 @SpringBootApplication
+@EnableScheduling
 public class DevPulseApplication {
 
     public static void main(String[] args) {

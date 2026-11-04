@@ -4,21 +4,53 @@ Developer productivity and project analytics for GitHub repositories.
 
 DevPulse connects to GitHub repositories and surfaces open pull requests, review delays, issue age, and activity trends.
 
-**Status:** Milestone 2 complete. The backend serves **live data from the GitHub REST API**: repository metadata plus analytics on open issues and pull requests (age, staleness, review backlog), with pagination, caching, input validation, and graceful handling of GitHub failures.
+**Status:** Milestone 3 complete. The backend serves **live data from the GitHub REST API** (repository metadata plus analytics on open issues and pull requests) and **stores history in PostgreSQL**. An hourly background sync snapshots every tracked repository and records when each pull request got its first review, which powers **review-turnaround analytics**: median and 90th-percentile time to first review, who does first reviews, and which PRs have waited longest.
 
 ## Tech stack
 
-Java 21 · Spring Boot 3.5 · Maven · JUnit 5 · Mockito
+Java 21 · Spring Boot 3.5 · PostgreSQL 17 · Flyway · Maven · JUnit 5 · Mockito · H2 (tests)
 
-Planned: PostgreSQL, React + TypeScript, Docker, GitHub Actions
+Planned: React + TypeScript, Docker, GitHub Actions
 
 ## Running locally
 
-Prerequisites: JDK 21 and Maven 3.9+ (`java -version`, `mvn -version`).
+Prerequisites: JDK 21, Maven 3.9+, and PostgreSQL 17.
+
+### 1. Create the database (one time)
+
+In **SQL Shell (psql)**, connected as the `postgres` admin user:
+
+```sql
+CREATE USER devpulse WITH PASSWORD 'choose-a-strong-password';
+CREATE DATABASE devpulse OWNER devpulse;
+```
+
+DevPulse connects as this dedicated `devpulse` user, which owns only its own database, never as the `postgres` admin. That's the principle of least privilege: if the app were ever compromised, the damage would be limited to its own data. Tables are created automatically on first startup.
+
+### 2. Run
+
+```powershell
+# Windows PowerShell (applies to the current window only)
+$env:DEVPULSE_DB_PASSWORD = "choose-a-strong-password"
+$env:GITHUB_TOKEN = "github_pat_..."          # optional, see below
+mvn spring-boot:run
+```
 
 ```bash
-mvn test                # run all tests (no internet needed: GitHub is faked)
-mvn spring-boot:run     # start the server on http://localhost:8080
+# macOS / Linux
+export DEVPULSE_DB_PASSWORD="choose-a-strong-password"
+export GITHUB_TOKEN="github_pat_..."          # optional
+mvn spring-boot:run
+```
+
+The server starts on http://localhost:8080. The first sync runs one minute after startup, and you can trigger one any time with `POST /api/sync`.
+
+Other connection settings default to a local database, and can be overridden with `DEVPULSE_DB_URL` (default `jdbc:postgresql://localhost:5432/devpulse`) and `DEVPULSE_DB_USER` (default `devpulse`).
+
+### Tests
+
+```bash
+mvn test     # needs neither PostgreSQL nor internet: H2 stands in for the database, GitHub is faked
 ```
 
 ### Optional: GitHub token (recommended)
@@ -27,19 +59,9 @@ Without a token, GitHub allows **60 requests/hour**; with one, **5,000**.
 
 1. On GitHub: **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**.
 2. Choose **Public repositories (read-only)**, with no extra permissions. DevPulse only reads public data.
-3. Set it as an environment variable, *never* in a file inside this project:
+3. Set it as the `GITHUB_TOKEN` environment variable, as shown above. *Never* put it in a file inside this project.
 
-```powershell
-# Windows PowerShell (current window only)
-$env:GITHUB_TOKEN = "github_pat_..."
-mvn spring-boot:run
-```
-
-```bash
-# macOS / Linux
-export GITHUB_TOKEN="github_pat_..."
-mvn spring-boot:run
-```
+Each sync costs up to 13 GitHub requests per tracked repository, so without a token, hourly syncs of more than about 4 repositories will hit the rate limit. With a token, you can also raise `devpulse.reviews.max-lookups-per-repository` (default 5) to collect review data faster. Repositories that can't be synced are marked `SKIPPED` in the sync log and retried on the next run.
 
 ## API
 
@@ -53,6 +75,10 @@ mvn spring-boot:run
 | GET | `/api/repositories/{owner}/{name}/issues` | 200 | Open issues, oldest first. `?stale=true` for inactive ones only |
 | GET | `/api/repositories/{owner}/{name}/pulls` | 200 | Open PRs, oldest first. `?waitingForReview=true`, `?stale=true` |
 | GET | `/api/repositories/{owner}/{name}/summary` | 200 | Health snapshot: counts, review backlog, oldest and median ages |
+| GET | `/api/repositories/{owner}/{name}/history` | 200 | Stored snapshots of a tracked repo, oldest first. `?days=1..90` (default 30) |
+| GET | `/api/repositories/{owner}/{name}/reviews` | 200 | Review turnaround for a tracked repo. `?days=1..90` (default 30) |
+| POST | `/api/sync` | 200 | Sync every tracked repository now; returns a report |
+| GET | `/api/sync/runs` | 200 | Recent sync attempts, newest first. `?limit=1..200` (default 50) |
 
 Example:
 
@@ -109,6 +135,41 @@ curl http://localhost:8080/api/repositories/facebook/react/summary
 
 Ages are computed from the current time on every request, so a cached list never reports an out-of-date age.
 
+### Review turnaround
+
+```bash
+curl http://localhost:8080/api/repositories/facebook/react/reviews?days=30
+```
+
+```json
+{
+  "repository": "facebook/react",
+  "days": 30,
+  "pullRequestsOpened": 64,
+  "pullRequestsReviewed": 41,
+  "pullRequestsMerged": 37,
+  "awaitingFirstReview": 6,
+  "notYetChecked": 9,
+  "averageHoursToFirstReview": 31.4,
+  "medianHoursToFirstReview": 7.5,
+  "p90HoursToFirstReview": 96.0,
+  "topFirstReviewers": [{ "reviewer": "alice", "firstReviews": 14 }],
+  "longestWaiting": [{ "number": 31877, "title": "…", "author": "bob", "hoursWaiting": 212.3 }]
+}
+```
+
+*(Illustrative numbers.)*
+
+| Term | Definition |
+|---|---|
+| **First review** | The earliest *submitted* review (approve, comment, or request changes) by a **human** who **isn't the PR's author**. Bots are excluded because they "review" within seconds and would make every team look instantly responsive. An author replying on their own PR isn't a review. |
+| **Time to first review** | From the PR's creation to its first review. Measured from creation, so PRs that were opened as drafts and marked ready later look slower than they really were (GitHub's list API doesn't expose when a PR was marked ready). |
+| **Median / p90** | Half of reviewed PRs got a first review within the median; 90% within the p90. Both are reported because the average is easily skewed by a few PRs that waited weeks. |
+| **Awaiting first review** | Open, non-draft PRs that DevPulse **checked** and found unreviewed. |
+| **Not yet checked** | Non-draft PRs whose reviews haven't been looked up yet. Lookups cost one GitHub request per PR, so each sync does a limited number (newest first). These are reported separately rather than guessed. |
+
+**Coverage:** each sync records GitHub's 100 most recently updated PRs, which picks up every new PR and every change between hourly syncs. Data starts when a repository is first tracked (`trackedSince`), so a 30-day window on a repository tracked yesterday covers only one day.
+
 ### Errors
 
 Errors use the standard [Problem Details](https://www.rfc-editor.org/rfc/rfc9457) JSON format:
@@ -120,11 +181,55 @@ Errors use the standard [Problem Details](https://www.rfc-editor.org/rfc/rfc9457
 
 | Status | When |
 |---|---|
-| 400 | Owner or repository name can't exist on GitHub (checked before any request is made) |
-| 404 | Repository doesn't exist on GitHub |
-| 409 | Tracking limit reached (25 by default) |
+| 400 | Owner or repository name can't exist on GitHub (checked before any request is made), or a parameter is out of range |
+| 404 | Repository doesn't exist on GitHub, or history was requested for an untracked repository |
+| 409 | Tracking limit reached (25 by default), or a sync is already running |
 | 502 | GitHub failed or couldn't be reached, and no cached copy exists |
-| 503 | GitHub rate limit reached; includes `resetAt` when known |
+| 503 | GitHub rate limit reached (includes `resetAt` when known), or the database is unavailable |
+
+## Data model
+
+```
+tracked_repository                 repository_snapshot                       sync_run
+──────────────────                 ───────────────────                       ────────
+id            PK  ◄─────────────── repository_id  FK (ON DELETE CASCADE)     id
+owner                              captured_at                               repository   (name, not FK)
+name                               stars                                     started_at
+full_name_key UNIQUE               open_issues, stale_issues, ...            finished_at
+tracked_at                         pull_requests_waiting_for_review, ...     status  CHECK (SUCCEEDED|FAILED|SKIPPED)
+                                   truncated                                 message
+                                   INDEX (repository_id, captured_at)
+        ▲
+        │ FK (ON DELETE CASCADE)
+pull_request
+────────────
+id                      PK
+repository_id, pr_number            UNIQUE together
+title, author, created_at, closed_at, merged_at, draft
+first_review_at, first_reviewer
+seconds_to_first_review             CHECK (>= 0)
+reviews_checked_at, review_check_complete
+INDEX (repository_id, created_at)
+```
+
+- **Analytics run in the database:** the review report is a few aggregate queries (`COUNT`, `SUM(CASE …)`, `AVG`, `PERCENTILE_CONT … WITHIN GROUP`, `GROUP BY`), so a handful of numbers travel to Java instead of every row.
+- **Portable SQL by design:** durations are computed in Java and stored as `seconds_to_first_review`, because PostgreSQL and H2 do date arithmetic differently but agree on `PERCENTILE_CONT`. Every query was also run against PostgreSQL 17, and the median and p90 checked against hand-calculated values.
+- **Incremental and request-efficient:** a PR's first review never changes, so once found it is never fetched again. A PR that closed without a review is checked once more and then dropped.
+
+- **Schema as code:** Flyway applies versioned SQL files (`src/main/resources/db/migration/V1__…`, `V2__…`) on startup, so every environment has the identical schema, and changes are reviewed like any other code.
+- **Integrity enforced by the database, not just the app:** a `UNIQUE` constraint blocks duplicate tracked repos even if two requests race; a `CHECK` constraint allows only valid sync statuses; a foreign key with `ON DELETE CASCADE` means untracking leaves no orphaned history.
+- **Indexes match the queries:** history reads are always "one repo, recent window, in time order", which is exactly the `(repository_id, captured_at)` index (verified with `EXPLAIN` to use an index scan).
+- **The sync log deliberately has no foreign key,** so the record of what happened outlives untracking.
+- **Retention:** each sync deletes snapshots older than 365 days and sync runs older than 30 days, so the database can't grow forever.
+- **Plain SQL over an ORM:** queries are written with Spring's `JdbcClient`, so every statement the app runs is visible in the code. All values are bound as named parameters (`:owner`), never concatenated into SQL, which rules out SQL injection.
+
+### How a sync works
+
+1. Runs 1 minute after startup, then every hour. `fixedDelay` means the next run starts an hour after the previous one *finishes*, so runs never overlap. A manual `POST /api/sync` while one is running gets `409`.
+2. For each tracked repo it fetches **fresh** data straight from GitHub, deliberately bypassing the caches. During an outage the caches serve stale copies, and saving one under a new timestamp would quietly corrupt the history.
+3. It stores a snapshot. Then it records the 100 most recently updated PRs and looks up first reviews for up to 5 of them (configurable). The review step runs *after* the snapshot is saved, so a problem there never loses the snapshot; it's noted on the run instead.
+4. Each attempt is recorded in `sync_run`. One repo failing never stops the others.
+5. On a rate limit, the remaining repos are marked `SKIPPED` instead of being attempted, since every further request would fail too.
 
 ## Design
 
@@ -149,13 +254,16 @@ Errors use the standard [Problem Details](https://www.rfc-editor.org/rfc/rfc9457
 ## Security
 
 - **Input validation:** owner and repository names must match GitHub's naming rules before they get anywhere near a URL. This blocks path tricks (`..`), slashes, and query-string injection. Values are also URL-encoded by the HTTP client.
-- **Secrets:** the GitHub token comes only from the `GITHUB_TOKEN` environment variable. It is never logged, never written to a file in the repo, and sent only to `api.github.com`. `.env` files are git-ignored.
+- **Secrets:** the GitHub token and the database password come only from environment variables (`GITHUB_TOKEN`, `DEVPULSE_DB_PASSWORD`). They are never logged, never written to a file in the repo, and the token is sent only to `api.github.com`. `.env` files are git-ignored.
+- **Database:** the app connects as a dedicated, non-admin user that owns only its own database. All SQL uses bound parameters. Database errors are logged server-side, and clients get a generic `503` that reveals no hosts, ports, or table names.
 - **Pagination links are checked:** every request carries the token, so DevPulse follows a pagination link only if it has the same scheme, host, and port as the configured API. A link to any other host, or a downgrade from HTTPS to HTTP, is refused, so a bad response can't redirect the token elsewhere.
 - **No information leakage:** stack traces and internal error messages never appear in responses. Upstream failures are logged server-side and returned to clients as a generic message.
 - **Resource limits:** connect and read timeouts (5 s / 10 s) stop a slow GitHub from tying up the server. Caps on pages per list, cached entries, and tracked repositories bound memory use and GitHub request volume.
 - **Local-only by default:** in development the server binds to `127.0.0.1`, so other devices on the same network can't reach it.
 
-**Known limitation:** DevPulse doesn't yet rate-limit its *own* API or require authentication, so it isn't ready to be exposed publicly. Both are planned before deployment (Milestone 6).
+**Known limitations:**
+- DevPulse doesn't yet rate-limit its *own* API or require authentication (anyone who can reach it could trigger syncs, for example), so it isn't ready to be exposed publicly. Both are planned before deployment (Milestone 6).
+- Tests run the SQL on H2 rather than PostgreSQL. The schema is kept to portable SQL, and was also checked against PostgreSQL 17 by hand. Running the tests against real PostgreSQL in Docker (Testcontainers) is planned for Milestone 5.
 
 ## Project structure
 
@@ -166,11 +274,25 @@ src/main/java/com/devpulse/
 │   ├── HealthController.java
 │   ├── RepositoryController.java  /api/repositories[/{owner}/{name}]
 │   ├── InsightsController.java    /issues, /pulls, /summary
+│   ├── HistoryController.java     /history
+│   ├── SyncController.java        /api/sync, /api/sync/runs
 │   └── ApiExceptionHandler.java   exceptions → HTTP responses
 ├── service/                       repository tracking
 │   ├── RepositoryService.java
 │   ├── RepositoryNames.java       GitHub naming rules (input validation)
-│   └── InvalidRepositoryName / TrackingLimitExceeded exceptions
+│   └── request-error exceptions (invalid name/parameter, not tracked, limit reached)
+├── persistence/                   database access (plain SQL via JdbcClient)
+│   ├── TrackedRepositoryStore.java (+ JdbcTrackedRepositoryStore)
+│   ├── SnapshotStore.java / RepositorySnapshot.java
+│   ├── PullRequestStore.java      PR upserts + review aggregate queries
+│   └── SyncRunStore.java / SyncRun.java
+├── sync/                          background sync
+│   ├── SyncService.java           fetch fresh → summarize → store → log
+│   └── SyncScheduler.java         hourly @Scheduled trigger
+├── history/
+│   └── HistoryService.java        reads stored snapshots
+├── reviews/
+│   └── ReviewAnalyticsService.java  review-turnaround report from stored PR data
 ├── insights/                      analytics
 │   ├── InsightsService.java       ages, staleness, review backlog, summary
 │   └── IssueView, PullRequestView, OpenItems, RepositorySummary
@@ -184,6 +306,8 @@ src/main/java/com/devpulse/
 │   └── GitHubApiException (+ RepositoryNotFound, GitHubRateLimit)
 └── model/                         our domain model
     └── GitRepository, Issue, PullRequest
+
+src/main/resources/db/migration/   Flyway SQL migrations (never edited once applied)
 ```
 
 ## Roadmap
@@ -192,7 +316,9 @@ src/main/java/com/devpulse/
 - [x] **Milestone 2:** GitHub REST API integration
   - [x] Live repository data, error handling, rate-limit detection, caching, validation
   - [x] Issues and pull requests with pagination; staleness and review-backlog analytics
-- [ ] **Milestone 3:** Persist to PostgreSQL; history over time and review *turnaround* times (needs per-PR review data, which is too request-heavy to fetch live)
+- [x] **Milestone 3:** PostgreSQL
+  - [x] Persistent tracking, Flyway migrations, hourly sync with audit log, history endpoint, retention
+  - [x] Review turnaround (time to first review: median, p90, top reviewers, longest waiting) with SQL aggregation
 - [ ] **Milestone 4:** React dashboard
 - [ ] **Milestone 5:** Docker, CI with GitHub Actions, integration tests
 - [ ] **Milestone 6:** Deploy (with API authentication and rate limiting) and benchmark

@@ -1,8 +1,10 @@
 package com.devpulse.github;
 
+import com.devpulse.model.FirstReview;
 import com.devpulse.model.GitRepository;
 import com.devpulse.model.Issue;
 import com.devpulse.model.PullRequest;
+import com.devpulse.model.PullRequestActivity;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
@@ -15,6 +17,8 @@ import org.springframework.web.client.RestClient;
 
 import java.net.SocketTimeoutException;
 import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -365,5 +369,69 @@ class GitHubClientTest {
         assertThat(pr.requestedReviewers()).containsExactly("carol");
         assertThat(pr.requestedTeams()).containsExactly("core-team");
         assertThat(result.items().get(1).draft()).isTrue();
+    }
+
+    // ================================================================ review turnaround
+
+    private static final String RECENT_PULLS =
+            BASE_URL + "/repos/facebook/react/pulls?state=all&sort=updated&direction=desc&per_page=100";
+    private static final String REVIEWS_42 = BASE_URL + "/repos/facebook/react/pulls/42/reviews?per_page=100";
+
+    @Test
+    void recentPullRequestsIncludeClosedAndMergedOnesInOneRequest() {
+        server.expect(requestTo(RECENT_PULLS))
+                .andRespond(withSuccess("""
+                        [{"number": 42, "title": "Merged one", "user": {"login": "bob"}, "draft": false,
+                          "created_at": "2026-10-20T00:00:00Z", "closed_at": "2026-10-22T00:00:00Z",
+                          "merged_at": "2026-10-22T00:00:00Z"},
+                         {"number": 43, "title": "Still open", "user": {"login": "dan"}, "draft": true,
+                          "created_at": "2026-10-25T00:00:00Z", "closed_at": null, "merged_at": null},
+                         {"number": 44, "title": "No creation time"}]
+                        """, MediaType.APPLICATION_JSON).headers(linkTo(BASE_URL + "/repositories/1/pulls?page=2")));
+
+        List<PullRequestActivity> prs = client.fetchRecentPullRequests("facebook", "react");
+
+        assertThat(prs).extracting(PullRequestActivity::number).containsExactly(42, 43);   // #44 skipped
+        assertThat(prs.get(0).mergedAt()).isEqualTo(Instant.parse("2026-10-22T00:00:00Z"));
+        assertThat(prs.get(1).closedAt()).isNull();
+        assertThat(prs.get(1).draft()).isTrue();
+        server.verify();                     // exactly one request, even though a next page exists
+    }
+
+    @Test
+    void firstReviewIgnoresTheAuthorBotsAndPendingReviews() {
+        server.expect(requestTo(REVIEWS_42))
+                .andRespond(withSuccess("""
+                        [{"user": {"login": "copilot-pull-request-reviewer[bot]", "type": "Bot"},
+                          "state": "COMMENTED", "submitted_at": "2026-10-20T00:01:00Z"},
+                         {"user": {"login": "some-ci", "type": "Bot"},
+                          "state": "APPROVED", "submitted_at": "2026-10-20T00:02:00Z"},
+                         {"user": {"login": "Bob", "type": "User"},
+                          "state": "COMMENTED", "submitted_at": "2026-10-20T01:00:00Z"},
+                         {"user": {"login": "carol", "type": "User"}, "state": "PENDING"},
+                         {"user": {"login": "carol", "type": "User"},
+                          "state": "CHANGES_REQUESTED", "submitted_at": "2026-10-20T05:00:00Z"},
+                         {"user": {"login": "dan", "type": "User"},
+                          "state": "APPROVED", "submitted_at": "2026-10-20T03:00:00Z"}]
+                        """, MediaType.APPLICATION_JSON));
+
+        // "bob" is the author (case doesn't matter), so his comment on his own PR doesn't count.
+        Optional<FirstReview> first = client.fetchFirstReview("facebook", "react", 42, "bob");
+
+        assertThat(first).contains(new FirstReview("dan", Instant.parse("2026-10-20T03:00:00Z")));
+    }
+
+    @Test
+    void noQualifyingReviewMeansEmpty() {
+        server.expect(requestTo(REVIEWS_42)).andRespond(withSuccess("[]", MediaType.APPLICATION_JSON));
+
+        assertThat(client.fetchFirstReview("facebook", "react", 42, "bob")).isEmpty();
+    }
+
+    @Test
+    void reviewsOfDeletedPullRequestAreNotFound() {
+        server.expect(requestTo(REVIEWS_42)).andRespond(withStatus(HttpStatus.NOT_FOUND));
+
+        assertThrows(RepositoryNotFoundException.class, () -> client.fetchFirstReview("facebook", "react", 42, "bob"));
     }
 }

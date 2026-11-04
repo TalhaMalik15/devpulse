@@ -5,6 +5,8 @@ import com.devpulse.github.GitHubCaches;
 import com.devpulse.github.GitHubClient;
 import com.devpulse.github.RepositoryNotFoundException;
 import com.devpulse.model.GitRepository;
+import com.devpulse.persistence.TrackedRepository;
+import com.devpulse.persistence.TrackedRepositoryStore;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -15,37 +17,26 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Business logic for tracked repositories:
  *  - validating names before they reach GitHub,
- *  - deciding which repositories are tracked,
+ *  - deciding which repositories are tracked (now stored in the database, so it survives restarts),
  *  - caching GitHub responses (via TtlCache), including falling back to the last good
  *    data when GitHub is temporarily unavailable.
- *
- * The controller barely changed when data moved from a hardcoded map to GitHub, because it
- * only ever talked to this service. That's the payoff of the controller/service split.
  */
 @Service
 public class RepositoryService {
 
     private static final Logger log = LoggerFactory.getLogger(RepositoryService.class);
 
-    /** Repositories tracked when the app starts. Package-private so tests can see it. */
-    static final List<String> DEFAULT_TRACKED = List.of(
-            "facebook/react",
-            "spring-projects/spring-boot",
-            "microsoft/vscode");
-
     private final GitHubClient gitHub;
+    private final TrackedRepositoryStore trackedStore;
+    private final Clock clock;
     private final TtlCache<GitRepository> cache;
     private final int maxTracked;
 
-    /** Lowercase "owner/name" keys. A concurrent set because several requests can arrive at once. */
-    private final Set<String> tracked = ConcurrentHashMap.newKeySet();
-    /** Makes "check the limit, then add" in track() a single atomic step. */
+    /** Makes "check the limit, then add" in track() a single atomic step within this server. */
     private final Object trackingLock = new Object();
 
     /**
@@ -55,14 +46,16 @@ public class RepositoryService {
      * @param maxTracked      upper bound on tracked repositories
      */
     public RepositoryService(GitHubClient gitHub,
+                             TrackedRepositoryStore trackedStore,
                              Clock clock,
                              @Value("${devpulse.cache.ttl-seconds:300}") long cacheTtlSeconds,
                              @Value("${devpulse.cache.max-entries:500}") int maxCacheEntries,
                              @Value("${devpulse.tracking.max-repositories:25}") int maxTracked) {
         this.gitHub = gitHub;
+        this.trackedStore = trackedStore;
+        this.clock = clock;
         this.cache = GitHubCaches.create(clock, Duration.ofSeconds(cacheTtlSeconds), maxCacheEntries);
         this.maxTracked = maxTracked;
-        tracked.addAll(DEFAULT_TRACKED);
     }
 
     /**
@@ -71,12 +64,11 @@ public class RepositoryService {
      */
     public List<GitRepository> findAll() {
         List<GitRepository> result = new ArrayList<>();
-        for (String key : tracked) {
-            String[] parts = key.split("/", 2);
+        for (TrackedRepository tracked : trackedStore.findAll()) {
             try {
-                result.add(findByFullName(parts[0], parts[1]));
+                result.add(findByFullName(tracked.owner(), tracked.name()));
             } catch (RepositoryNotFoundException e) {
-                log.warn("Tracked repository {} no longer exists on GitHub; skipping it", key);
+                log.warn("Tracked repository {} no longer exists on GitHub; skipping it", tracked.fullName());
             }
         }
         result.sort(Comparator.comparingInt(GitRepository::stars).reversed()
@@ -97,22 +89,33 @@ public class RepositoryService {
         return cache.get(RepositoryNames.key(owner, name), () -> gitHub.fetchRepository(owner, name));
     }
 
-    /** Start tracking a repository. It's fetched first, so a typo fails with 404 instead of being saved. */
+    /**
+     * Start tracking a repository. It's fetched first, so a typo fails with 404 instead of being saved.
+     * The name is stored as GitHub spells it (e.g. "facebook/react" even if requested as "Facebook/React").
+     */
     public GitRepository track(String owner, String name) {
         GitRepository repo = findByFullName(owner, name);           // validates and confirms it exists
-        String key = RepositoryNames.key(owner, name);
+        String canonicalOwner = (repo.owner() != null) ? repo.owner() : owner;
+        String canonicalName = (repo.name() != null) ? repo.name() : name;
+
         synchronized (trackingLock) {
-            if (!tracked.contains(key) && tracked.size() >= maxTracked) {
+            if (trackedStore.find(canonicalOwner, canonicalName).isPresent()) {
+                return repo;                                        // already tracked: nothing to do
+            }
+            if (trackedStore.count() >= maxTracked) {
                 throw new TrackingLimitExceededException(maxTracked);
             }
-            tracked.add(key);
+            trackedStore.add(canonicalOwner, canonicalName, clock.instant());
         }
         return repo;
     }
 
-    /** Stop tracking a repository. Removing one that isn't tracked is a harmless no-op. */
+    /**
+     * Stop tracking a repository. This also deletes its stored history.
+     * Removing one that isn't tracked is a harmless no-op.
+     */
     public void untrack(String owner, String name) {
         RepositoryNames.validate(owner, name);
-        tracked.remove(RepositoryNames.key(owner, name));
+        trackedStore.remove(owner, name);
     }
 }

@@ -3,10 +3,14 @@ package com.devpulse.controller;
 import com.devpulse.github.GitHubApiException;
 import com.devpulse.github.GitHubRateLimitException;
 import com.devpulse.github.RepositoryNotFoundException;
+import com.devpulse.service.InvalidParameterException;
 import com.devpulse.service.InvalidRepositoryNameException;
+import com.devpulse.service.RepositoryNotTrackedException;
 import com.devpulse.service.TrackingLimitExceededException;
+import com.devpulse.sync.SyncInProgressException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -48,6 +52,34 @@ public class ApiExceptionHandler {
     @ExceptionHandler(TrackingLimitExceededException.class)
     public ResponseEntity<ProblemDetail> handleTrackingLimit(TrackingLimitExceededException e) {
         return respond(HttpStatus.CONFLICT, e.getMessage());
+    }
+
+    /** A query parameter is out of range (e.g. ?days=9999) -> 400 Bad Request. */
+    @ExceptionHandler(InvalidParameterException.class)
+    public ResponseEntity<ProblemDetail> handleInvalidParameter(InvalidParameterException e) {
+        return respond(HttpStatus.BAD_REQUEST, e.getMessage());
+    }
+
+    /** History was requested for a repository that isn't tracked -> 404 Not Found. */
+    @ExceptionHandler(RepositoryNotTrackedException.class)
+    public ResponseEntity<ProblemDetail> handleNotTracked(RepositoryNotTrackedException e) {
+        return respond(HttpStatus.NOT_FOUND, e.getMessage());
+    }
+
+    /** A sync is already running -> 409 Conflict. */
+    @ExceptionHandler(SyncInProgressException.class)
+    public ResponseEntity<ProblemDetail> handleSyncInProgress(SyncInProgressException e) {
+        return respond(HttpStatus.CONFLICT, e.getMessage());
+    }
+
+    /**
+     * The database failed (down, unreachable, ...) -> 503 Service Unavailable.
+     * SQL and connection details go to the log only: they can reveal table names and hosts.
+     */
+    @ExceptionHandler(DataAccessException.class)
+    public ResponseEntity<ProblemDetail> handleDatabaseError(DataAccessException e) {
+        log.error("Database operation failed", e);
+        return respond(HttpStatus.SERVICE_UNAVAILABLE, "The database is unavailable. Please try again later.");
     }
 
     /** Our GitHub quota is used up -> 503 Service Unavailable (temporary; try again later). */
