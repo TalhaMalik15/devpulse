@@ -1,46 +1,251 @@
 package com.devpulse.service;
 
+import com.devpulse.github.GitHubApiException;
+import com.devpulse.github.GitHubClient;
+import com.devpulse.github.GitHubRateLimitException;
+import com.devpulse.github.RepositoryNotFoundException;
 import com.devpulse.model.GitRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
-/** Plain unit tests: no Spring, no web server, just the class. Runs in milliseconds. */
+/**
+ * Unit tests for the service. GitHubClient is replaced by a Mockito mock (a fake we control),
+ * and time is controlled by a fake clock, so we can test caching without waiting 5 minutes.
+ */
 class RepositoryServiceTest {
 
+    private static final long TTL_SECONDS = 300;
+
+    /** Star counts our fake GitHub reports for each repo. */
+    private static final Map<String, Integer> STARS = Map.of(
+            "facebook/react", 235000,
+            "spring-projects/spring-boot", 76000,
+            "microsoft/vscode", 170000);
+
+    private GitHubClient gitHub;
+    private MutableClock clock;
     private RepositoryService service;
 
     @BeforeEach
     void setUp() {
-        service = new RepositoryService();
+        gitHub = mock(GitHubClient.class);
+        clock = new MutableClock(Instant.parse("2026-11-04T12:00:00Z"));
+        service = newService(500, 25);
+
+        // By default the fake GitHub returns a repo for any name.
+        when(gitHub.fetchRepository(anyString(), anyString()))
+                .thenAnswer(call -> repo(call.getArgument(0), call.getArgument(1)));
+    }
+
+    private RepositoryService newService(int maxCacheEntries, int maxTracked) {
+        return new RepositoryService(gitHub, clock, TTL_SECONDS, maxCacheEntries, maxTracked);
+    }
+
+    private static GitRepository repo(String owner, String name) {
+        int stars = STARS.getOrDefault(owner + "/" + name, 10);
+        return new GitRepository(owner, name, "https://github.com/" + owner + "/" + name,
+                stars, 0, Instant.parse("2026-11-01T00:00:00Z"));
+    }
+
+    // ---------------------------------------------------------------- caching
+
+    @Test
+    void secondRequestWithinTtlIsServedFromCache() {
+        service.findByFullName("facebook", "react");
+        service.findByFullName("facebook", "react");
+
+        verify(gitHub, times(1)).fetchRepository("facebook", "react");
     }
 
     @Test
-    void findAllReturnsReposSortedByStarsDescending() {
-        List<GitRepository> repos = service.findAll();
+    void requestAfterTtlFetchesAgain() {
+        service.findByFullName("facebook", "react");
+        clock.advance(Duration.ofSeconds(TTL_SECONDS + 1));
+        service.findByFullName("facebook", "react");
 
-        assertThat(repos).isNotEmpty();
-        for (int i = 1; i < repos.size(); i++) {
-            assertThat(repos.get(i - 1).stars()).isGreaterThanOrEqualTo(repos.get(i).stars());
+        verify(gitHub, times(2)).fetchRepository("facebook", "react");
+    }
+
+    @Test
+    void cacheIgnoresLetterCase() {
+        service.findByFullName("Facebook", "React");
+        service.findByFullName("facebook", "react");
+
+        verify(gitHub, times(1)).fetchRepository(anyString(), anyString());
+    }
+
+    @Test
+    void cacheNeverGrowsPastItsLimit() {
+        RepositoryService small = newService(2, 25);
+
+        small.findByFullName("a", "one");
+        clock.advance(Duration.ofSeconds(1));
+        small.findByFullName("b", "two");
+        clock.advance(Duration.ofSeconds(1));
+        small.findByFullName("c", "three");      // cache full: the oldest entry (a/one) is evicted
+
+        small.findByFullName("b", "two");        // still cached
+        small.findByFullName("a", "one");        // evicted, so fetched again
+
+        verify(gitHub, times(1)).fetchRepository("b", "two");
+        verify(gitHub, times(2)).fetchRepository("a", "one");
+    }
+
+    // ---------------------------------------------------------------- GitHub failures
+
+    @Test
+    void servesStaleDataWhenGitHubIsRateLimited() {
+        GitRepository original = service.findByFullName("facebook", "react");
+        clock.advance(Duration.ofSeconds(TTL_SECONDS + 1));
+        when(gitHub.fetchRepository("facebook", "react")).thenThrow(new GitHubRateLimitException(null));
+
+        assertThat(service.findByFullName("facebook", "react")).isEqualTo(original);
+    }
+
+    @Test
+    void failureWithNothingCachedIsPassedOn() {
+        when(gitHub.fetchRepository("facebook", "react")).thenThrow(new GitHubApiException("GitHub is down"));
+
+        assertThrows(GitHubApiException.class, () -> service.findByFullName("facebook", "react"));
+    }
+
+    @Test
+    void deletedRepoIsNotServedFromStaleCache() {
+        service.findByFullName("facebook", "react");
+        clock.advance(Duration.ofSeconds(TTL_SECONDS + 1));
+        when(gitHub.fetchRepository("facebook", "react"))
+                .thenThrow(new RepositoryNotFoundException("facebook", "react"));
+
+        assertThrows(RepositoryNotFoundException.class, () -> service.findByFullName("facebook", "react"));
+    }
+
+    // ---------------------------------------------------------------- listing and tracking
+
+    @Test
+    void findAllReturnsDefaultReposSortedByStars() {
+        List<String> names = service.findAll().stream().map(GitRepository::fullName).toList();
+
+        assertThat(names).containsExactly("facebook/react", "microsoft/vscode", "spring-projects/spring-boot");
+    }
+
+    @Test
+    void findAllSkipsTrackedRepoThatWasDeleted() {
+        when(gitHub.fetchRepository("microsoft", "vscode"))
+                .thenThrow(new RepositoryNotFoundException("microsoft", "vscode"));
+
+        assertThat(service.findAll()).extracting(GitRepository::name).containsExactly("react", "spring-boot");
+    }
+
+    @Test
+    void trackAddsRepoToList() {
+        service.track("junit-team", "junit-framework");
+
+        assertThat(service.findAll()).extracting(GitRepository::name).contains("junit-framework");
+    }
+
+    @Test
+    void untrackRemovesRepoFromList() {
+        service.untrack("facebook", "react");
+
+        assertThat(service.findAll()).extracting(GitRepository::name).doesNotContain("react");
+    }
+
+    @Test
+    void trackingNonexistentRepoFailsAndAddsNothing() {
+        when(gitHub.fetchRepository("nobody", "nothing")).thenThrow(new RepositoryNotFoundException("nobody", "nothing"));
+
+        assertThrows(RepositoryNotFoundException.class, () -> service.track("nobody", "nothing"));
+        assertThat(service.findAll()).hasSize(STARS.size());
+    }
+
+    @Test
+    void trackingLimitIsEnforced() {
+        RepositoryService limited = newService(500, STARS.size() + 1);   // room for exactly one more
+
+        limited.track("a", "one");
+        assertThrows(TrackingLimitExceededException.class, () -> limited.track("b", "two"));
+        assertDoesNotThrow(() -> limited.track("facebook", "react"));    // already tracked: doesn't count
+    }
+
+    // ---------------------------------------------------------------- input validation
+
+    @ParameterizedTest(name = "rejects owner=\"{0}\" name=\"{1}\"")
+    @CsvSource({
+            "'',react",                                    // empty owner
+            "-facebook,react",                             // owner starts with a hyphen
+            "face book,react",                             // space
+            "facebook,''",                                 // empty name
+            "facebook,.",                                  // path tricks
+            "facebook,..",
+            "facebook,re/act",                             // slash would change the URL path
+            "facebook,react?x=1",                          // query-string injection
+            "a234567890123456789012345678901234567890,x"   // owner longer than 39 characters
+    })
+    void rejectsInvalidNamesWithoutCallingGitHub(String owner, String name) {
+        assertThrows(InvalidRepositoryNameException.class, () -> service.findByFullName(owner, name));
+        assertThrows(InvalidRepositoryNameException.class, () -> service.track(owner, name));
+        assertThrows(InvalidRepositoryNameException.class, () -> service.untrack(owner, name));
+        verifyNoInteractions(gitHub);
+    }
+
+    @ParameterizedTest(name = "accepts {0}/{1}")
+    @CsvSource({
+            "facebook,react",
+            "socketio,socket.io",
+            "some-user,my_repo-2",
+            "a,b"
+    })
+    void acceptsValidNames(String owner, String name) {
+        assertDoesNotThrow(() -> service.findByFullName(owner, name));
+    }
+
+    // ---------------------------------------------------------------- test helper
+
+    /** A clock we can move forward by hand. */
+    private static final class MutableClock extends Clock {
+        private Instant now;
+
+        MutableClock(Instant start) {
+            this.now = start;
         }
-    }
 
-    @Test
-    void findByFullNameIsCaseInsensitive() {
-        assertThat(service.findByFullName("Spring-Projects", "SPRING-BOOT")).isPresent();
-    }
+        void advance(Duration duration) {
+            now = now.plus(duration);
+        }
 
-    @Test
-    void findByFullNameReturnsEmptyForUnknownRepo() {
-        assertThat(service.findByFullName("nobody", "nothing")).isEmpty();
-    }
+        @Override
+        public Instant instant() {
+            return now;
+        }
 
-    @Test
-    void fullNameJoinsOwnerAndName() {
-        GitRepository repo = service.findByFullName("facebook", "react").orElseThrow();
-        assertThat(repo.fullName()).isEqualTo("facebook/react");
+        @Override
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            return this;
+        }
     }
 }

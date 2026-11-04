@@ -9,20 +9,23 @@ import java.time.Instant;
  * constructor, getters (name(), url(), ...), equals, hashCode, and toString.
  * Spring converts records to JSON automatically.
  *
- * Named GitRepository (not Repository) to avoid clashing with Spring's
- * @Repository annotation, which you'll meet in the database phase.
+ * This is OUR model. GitHub's JSON looks different (see GitHubRepoResponse);
+ * we translate it into this shape so the rest of the app never depends on
+ * GitHub's field names.
  *
- * @param owner         GitHub user or organization, e.g. "spring-projects"
- * @param name          repository name, e.g. "spring-boot"
- * @param url           link to the repository on GitHub
- * @param stars         number of stars
- * @param lastUpdatedAt when the repository last changed
+ * @param owner           GitHub user or organization, e.g. "spring-projects"
+ * @param name            repository name, e.g. "spring-boot"
+ * @param url             link to the repository on GitHub
+ * @param stars           number of stars
+ * @param openIssuesCount open issues + open pull requests (GitHub counts both)
+ * @param lastUpdatedAt   when code was last pushed; null if unknown
  */
 public record GitRepository(
         String owner,
         String name,
         String url,
         int stars,
+        int openIssuesCount,
         Instant lastUpdatedAt) {
 
     /** The "owner/name" form GitHub uses everywhere, e.g. "spring-projects/spring-boot". */

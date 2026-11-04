@@ -2,6 +2,9 @@ package com.devpulse;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.context.annotation.Bean;
+
+import java.time.Clock;
 
 /**
  * Entry point for the DevPulse backend.
@@ -14,5 +17,14 @@ public class DevPulseApplication {
 
     public static void main(String[] args) {
         SpringApplication.run(DevPulseApplication.class, args);
+    }
+
+    /**
+     * The real system clock, in UTC. Services ask for a Clock instead of calling
+     * Instant.now() directly, so tests can pass in a fake clock and "fast-forward" time.
+     */
+    @Bean
+    public Clock clock() {
+        return Clock.systemUTC();
     }
 }
