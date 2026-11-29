@@ -6,16 +6,10 @@ import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabas
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
-/**
- * Every test in {@link JdbcTrackedRepositoryStoreTest}, run again against real PostgreSQL instead of H2.
- *
- * H2 is fast and needs no Docker, but it isn't PostgreSQL: percentiles, time zones, constraint
- * errors and transaction behaviour can differ. Running the identical tests on both proves the
- * SQL behaves the same where it matters. Runs with {@code ./gradlew integrationTest}; needs Docker.
- */
+/** Every test in {@link ReviewStoreTest}, run again against real PostgreSQL. */
 @Tag("integration")
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-class JdbcTrackedRepositoryStorePostgresTest extends JdbcTrackedRepositoryStoreTest {
+class ReviewStorePostgresTest extends ReviewStoreTest {
 
     @DynamicPropertySource
     static void postgres(DynamicPropertyRegistry registry) {

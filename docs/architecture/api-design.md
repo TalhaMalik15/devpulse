@@ -19,7 +19,7 @@ contains stack traces or internal messages. Timestamps are ISO-8601 in UTC.
 | GET | `/api/repositories/{owner}/{name}/history?days=` | Snapshots, 1 to 90 days | |
 | GET | `/api/repositories/{owner}/{name}/reviews?days=` | Review latency report | |
 | POST | `/api/sync` | Run a sync of all repositories now | 409 if one is running |
-| GET | `/api/sync/runs?limit=` | Recent sync log | |
+| GET | `/api/sync/runs?limit=` | Recent sync log | Each run: repository, `repositoryId`, times, `durationMs`, status, message, `errorCategory`, `pullRequestsProcessed`, `reviewsProcessed`, `retryCount` |
 
 ## Target endpoints (Milestone 11)
 
@@ -44,7 +44,10 @@ and are then removed, and the change is recorded in the changelog as breaking.
 ## Conventions
 
 - **Validation** happens on the server for every parameter; the frontend's checks are only for
-  instant feedback. Invalid input is `400` with a message that says what is allowed.
+  instant feedback. Simple ranges use Jakarta Bean Validation on the controller (`@Min`, `@Max`),
+  so they are rejected before any service runs; rules that depend on settings (the longest allowed
+  window) are checked in the service. Either way, invalid input is `400` with a message that says
+  what is allowed.
 - **Pagination** uses `page` (0-based) and `size` (max 100) and returns
   `{ "items": [...], "page": 0, "size": 20, "totalItems": 312, "totalPages": 16 }`.
 - **Sorting** accepts an allow-list of fields only, never raw column names, so it can't be used for

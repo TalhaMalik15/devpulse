@@ -1,5 +1,6 @@
 package com.devpulse.history;
 
+import com.devpulse.config.HistoryProperties;
 import com.devpulse.persistence.RepositorySnapshot;
 import com.devpulse.persistence.SnapshotStore;
 import com.devpulse.persistence.TrackedRepository;
@@ -7,7 +8,6 @@ import com.devpulse.persistence.TrackedRepositoryStore;
 import com.devpulse.service.InvalidParameterException;
 import com.devpulse.service.RepositoryNames;
 import com.devpulse.service.RepositoryNotTrackedException;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
@@ -24,15 +24,13 @@ public class HistoryService {
     private final Clock clock;
     private final int maxDays;
 
-    /** @param maxDays longest window a request may ask for; bounds the size of a response */
-    public HistoryService(TrackedRepositoryStore trackedStore,
-                          SnapshotStore snapshots,
-                          Clock clock,
-                          @Value("${devpulse.history.max-days:90}") int maxDays) {
+    /** @param history {@code maxDays} is the longest window a request may ask for; bounds a response's size */
+    public HistoryService(TrackedRepositoryStore trackedStore, SnapshotStore snapshots, Clock clock,
+                          HistoryProperties history) {
         this.trackedStore = trackedStore;
         this.snapshots = snapshots;
         this.clock = clock;
-        this.maxDays = maxDays;
+        this.maxDays = history.maxDays();
     }
 
     /**

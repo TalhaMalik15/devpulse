@@ -114,9 +114,22 @@ class SyncAndHistoryControllerTest {
     @Test
     void outOfRangeLimitReturns400WithoutTouchingTheDatabase() throws Exception {
         mockMvc.perform(get("/api/sync/runs?limit=100000")).andExpect(status().isBadRequest());
-        mockMvc.perform(get("/api/sync/runs?limit=0")).andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/sync/runs?limit=0"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("limit must be between 1 and 200"));
 
         verifyNoInteractions(sync);
+    }
+
+    @Test
+    void daysBelowOneIsRejectedBeforeAnyServiceRuns() throws Exception {
+        mockMvc.perform(get("/api/repositories/facebook/react/history?days=0"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("days must be at least 1"));
+        mockMvc.perform(get("/api/repositories/facebook/react/reviews?days=-5"))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(history, reviews);
     }
 
     @Test

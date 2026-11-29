@@ -25,6 +25,7 @@ import static com.devpulse.persistence.DatabaseTimes.toDb;
 public class PullRequestStore {
 
     static final int MAX_TITLE_LENGTH = 1024;
+    static final int MAX_URL_LENGTH = 512;
 
     private final JdbcClient jdbc;
 
@@ -34,20 +35,32 @@ public class PullRequestStore {
 
     // ================================================================ writing (used by the sync)
 
+    /** Same as {@link #upsert(long, PullRequestActivity, Instant)} without recording a sync time. */
+    public void upsert(long repositoryId, PullRequestActivity pr) {
+        upsert(repositoryId, pr, null);
+    }
+
     /**
-     * Insert a pull request, or refresh its title/state if we've seen it before.
-     * Review fields are never touched here, so a found first review is never lost.
+     * Insert a pull request, or refresh its title, state and timestamps if we've seen it before.
+     * Review fields are never touched here, so a found first review is never lost. Values GitHub
+     * didn't send (a null id, URL or update time) never overwrite ones already stored.
      *
      * Written as "update, else insert" rather than PostgreSQL's ON CONFLICT so the same SQL
      * runs on H2 in tests. Only one sync runs at a time, so there's no race between the two steps;
-     * the UNIQUE constraint still guarantees no duplicates if that ever changed.
+     * the UNIQUE constraints still guarantee no duplicates if that ever changed.
+     *
+     * @param syncedAt when this sync saw it; null to leave the stored value
      */
-    public void upsert(long repositoryId, PullRequestActivity pr) {
-        String title = truncate(pr.title());
+    public void upsert(long repositoryId, PullRequestActivity pr, Instant syncedAt) {
+        String title = truncate(pr.title(), MAX_TITLE_LENGTH);
         int updated = jdbc.sql("""
                         UPDATE pull_request
                         SET title = :title, author = :author, draft = :draft,
-                            closed_at = :closedAt, merged_at = :mergedAt
+                            closed_at = :closedAt, merged_at = :mergedAt, state = :state,
+                            github_id = COALESCE(:githubId, github_id),
+                            html_url = COALESCE(:htmlUrl, html_url),
+                            updated_at = COALESCE(:updatedAt, updated_at),
+                            last_synced_at = COALESCE(:syncedAt, last_synced_at)
                         WHERE repository_id = :repositoryId AND pr_number = :number
                         """)
                 .param("title", title, Types.VARCHAR)
@@ -55,6 +68,11 @@ public class PullRequestStore {
                 .param("draft", pr.draft())
                 .param("closedAt", toDb(pr.closedAt()), Types.TIMESTAMP_WITH_TIMEZONE)
                 .param("mergedAt", toDb(pr.mergedAt()), Types.TIMESTAMP_WITH_TIMEZONE)
+                .param("state", pr.state().name())
+                .param("githubId", pr.githubId(), Types.BIGINT)
+                .param("htmlUrl", truncate(pr.htmlUrl(), MAX_URL_LENGTH), Types.VARCHAR)
+                .param("updatedAt", toDb(pr.updatedAt()), Types.TIMESTAMP_WITH_TIMEZONE)
+                .param("syncedAt", toDb(syncedAt), Types.TIMESTAMP_WITH_TIMEZONE)
                 .param("repositoryId", repositoryId)
                 .param("number", pr.number())
                 .update();
@@ -64,8 +82,10 @@ public class PullRequestStore {
         try {
             jdbc.sql("""
                             INSERT INTO pull_request
-                                (repository_id, pr_number, title, author, created_at, closed_at, merged_at, draft)
-                            VALUES (:repositoryId, :number, :title, :author, :createdAt, :closedAt, :mergedAt, :draft)
+                                (repository_id, pr_number, title, author, created_at, closed_at, merged_at, draft,
+                                 state, github_id, html_url, updated_at, last_synced_at)
+                            VALUES (:repositoryId, :number, :title, :author, :createdAt, :closedAt, :mergedAt, :draft,
+                                    :state, :githubId, :htmlUrl, :updatedAt, :syncedAt)
                             """)
                     .param("repositoryId", repositoryId)
                     .param("number", pr.number())
@@ -75,9 +95,14 @@ public class PullRequestStore {
                     .param("closedAt", toDb(pr.closedAt()), Types.TIMESTAMP_WITH_TIMEZONE)
                     .param("mergedAt", toDb(pr.mergedAt()), Types.TIMESTAMP_WITH_TIMEZONE)
                     .param("draft", pr.draft())
+                    .param("state", pr.state().name())
+                    .param("githubId", pr.githubId(), Types.BIGINT)
+                    .param("htmlUrl", truncate(pr.htmlUrl(), MAX_URL_LENGTH), Types.VARCHAR)
+                    .param("updatedAt", toDb(pr.updatedAt()), Types.TIMESTAMP_WITH_TIMEZONE)
+                    .param("syncedAt", toDb(syncedAt), Types.TIMESTAMP_WITH_TIMEZONE)
                     .update();
         } catch (DuplicateKeyException e) {
-            upsert(repositoryId, pr);   // inserted by someone else in between: update instead
+            upsert(repositoryId, pr, syncedAt);   // inserted by someone else in between: update instead
         }
     }
 
@@ -245,8 +270,8 @@ public class PullRequestStore {
 
     // ================================================================ helpers
 
-    private static String truncate(String title) {
-        return (title != null && title.length() > MAX_TITLE_LENGTH) ? title.substring(0, MAX_TITLE_LENGTH) : title;
+    private static String truncate(String value, int max) {
+        return (value != null && value.length() > max) ? value.substring(0, max) : value;
     }
 
     private static Double nullableDouble(ResultSet rs, String column) throws SQLException {

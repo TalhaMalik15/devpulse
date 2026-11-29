@@ -32,8 +32,14 @@ dependencies {
     // Web server (Tomcat), REST controllers and JSON conversion
     implementation("org.springframework.boot:spring-boot-starter-web")
 
-    // JDBC, the HikariCP connection pool and JdbcClient for plain SQL
+    // JDBC, the HikariCP connection pool and JdbcClient for plain SQL (analytics, logs, bulk writes)
     implementation("org.springframework.boot:spring-boot-starter-jdbc")
+
+    // Spring Data JPA with Hibernate, for the entity tables (ADR 007). Includes the JDBC starter.
+    implementation("org.springframework.boot:spring-boot-starter-data-jpa")
+
+    // Jakarta Bean Validation (Hibernate Validator): @Min, @NotBlank, ... on settings and request parameters
+    implementation("org.springframework.boot:spring-boot-starter-validation")
 
     // Flyway applies the versioned SQL files in src/main/resources/db/migration on startup.
     // Since Flyway 10, PostgreSQL support lives in its own module.

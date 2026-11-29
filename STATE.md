@@ -3,7 +3,7 @@
 The single source of truth for where DevPulse stands. Updated after every change and at
 every session handoff. If this file and the code disagree, the code wins and this file is stale.
 
-_Last updated: 2026-11-29, Milestone 6 (quality gates) built, waiting for its first CI run._
+_Last updated: 2026-11-29, Milestone 7 green in CI on test branch `wip/claude-m7`; waiting for your pull request._
 
 ## Phase
 
@@ -11,72 +11,79 @@ _Last updated: 2026-11-29, Milestone 6 (quality gates) built, waiting for its fi
 |---|---|
 | 1 to 4. Spring Boot, GitHub integration, PostgreSQL + sync, React dashboard | ✅ done |
 | 5. Foundation: docs, ADRs, Gradle, templates | ✅ merged (PR #1) |
-| 6. Quality gates: CI, Testcontainers, E2E, static analysis, Docker | 🟡 built; needs your test run, then the first CI run on GitHub |
-| 7 to 17 | ⬜ see `ROADMAP.md` and `docs/CHECKLIST_TRACKER.md` |
+| 6. Quality gates: CI, Testcontainers, E2E, static analysis, Docker | ✅ all 8 CI checks green on PR #2; `main` protected by ruleset "protect main" |
+| 7. Backend architecture and database | 🟡 built; all CI checks green on `wip/claude-m7`; needs your test run and pull request |
+| 8 to 17 | ⬜ see `ROADMAP.md` and `docs/CHECKLIST_TRACKER.md` |
 
 ## Where state lives
 
 | State | Owner | Notes |
 |---|---|---|
-| Tracked repositories | PostgreSQL `tracked_repository` | UNIQUE lowercase `full_name_key`; names written only by `track()` and the sync (renames) |
-| History | PostgreSQL `repository_snapshot` | one row per repo per successful sync; 365-day retention |
-| PR review data | PostgreSQL `pull_request` | first review stored once |
-| Sync audit log | PostgreSQL `sync_run` | 30-day retention; no FK |
-| Live GitHub data | In-memory `TtlCache` (5 min) | per process; list falls back to the latest snapshot |
-| Schema | Flyway `V1`–`V3` | never edit an applied migration |
-| Database in Docker | named volume `devpulse-db` (docker-compose, host port 5433) | survives restarts and `down`; `down -v` deletes it |
-| Build | Gradle 8.14.3 wrapper; subproject `backend` | `test` = fast (H2), `integrationTest` = PostgreSQL via Docker |
+| Tracked repositories | PostgreSQL `tracked_repository`, JPA entity | GitHub id set once; `last_synced_at` = last success; `version` for optimistic locking |
+| History | PostgreSQL `repository_snapshot`, plain SQL | at most one per repository per hour; review metrics filled after reviews update |
+| Pull requests | PostgreSQL `pull_request`, plain SQL | upserted by the sync; `state` checked against `closed_at`/`merged_at` |
+| Reviews | PostgreSQL `review`, JPA entity | every submitted review, upserted by GitHub id; cascade-deleted with its PR |
+| Sync audit log | PostgreSQL `sync_run`, plain SQL | category, duration, volumes; repository link set to NULL on untrack |
+| Live GitHub data | In-memory `TtlCache` (5 min) | per process |
+| Schema | Flyway `V1`–`V4`; Hibernate `ddl-auto=validate` | never edit an applied migration |
+| Settings | `com.devpulse.config.*Properties` records, validated at startup | profiles `dev` (default) and `prod` (Docker) |
 
 ## Invariants (tested)
 
-Unchanged from Milestone 5, plus:
-- Tracking an already tracked repository, or renaming onto a tracked name, raises no database error
-  (insert/update "unless it exists"); the UNIQUE constraint still decides real races (tested with 8
-  concurrent threads on PostgreSQL).
-- An unreadable GitHub response becomes a 502 `GitHubApiException`, never a 500.
-- Every locked npm package is at least 7 days old (CI fails otherwise); compiler warnings and
-  Checkstyle violations fail the build.
+- Everything from Milestones 1 to 6 still holds (all earlier tests pass).
+- A failed sync step rolls back only itself; earlier steps are complete on their own; network calls
+  are never inside a transaction.
+- A repository recreated under a tracked name is not mixed into the old history (`IDENTITY_CHANGED`).
+- The same GitHub repository tracked under two names never violates the GitHub id UNIQUE constraint.
+- Re-syncing never duplicates pull requests, reviews or same-hour snapshots.
+- A failed sync never moves `last_synced_at`.
+- An update based on a stale read of a tracked repository fails (optimistic locking).
+- Invalid settings stop the app at startup; invalid `?limit=`/`?days=` give a 400 with the reason.
 
-## Last change (Milestone 6)
+## Last change (Milestone 7)
 
-- **Backend:** Testcontainers (`PostgresContainer`, three `…PostgresTest` re-runs, `PostgresSchemaTest`,
-  `ConcurrentTrackingPostgresTest`); `integrationTest` task; Checkstyle 14.4.0 + config; JaCoCo;
-  `-Werror`; duplicate-safe insert/rename SQL; unreadable-response handling + 3 new client tests;
-  `SyncServiceTest` warnings fixed.
-- **Frontend:** TypeScript 7.0.2 → 6.0.3 (ADR 014); ESLint 10 + typescript-eslint 8.73 + React rules;
-  Prettier (all files formatted); `useApi` refactored (no setState in effect, keeps `lastData`);
-  helpers moved (`fullName` → `format.ts`, `niceCeiling` → `chartScale.ts`); Playwright E2E with a
-  fake GitHub; dependency-age script; whole tree re-resolved to packages at least 7 days old.
-- **Delivery:** `Dockerfile`, `.dockerignore`, `docker-compose.yml`, `.github/workflows/` (CI, CodeQL,
-  dependency graph), `.github/dependabot.yml`.
-- **Docs:** `docs/testing.md`, ADRs 012–014, AGENTS/README/workflow/changelog updates.
+- **Database:** V4 (GitHub ids, `review` table, snapshot review metrics + hourly uniqueness with a
+  one-time removal of same-hour duplicates, sync log details, constraints, indexes).
+- **Backend:** JPA for `tracked_repository` and `review`; `RepositorySyncer` (one repository, four
+  transactional steps) split from `SyncService`; GitHub client returns all reviews (`fetchReviews`);
+  `@ConfigurationProperties` records; `dev`/`prod` profiles; Bean Validation on parameters;
+  injected clock everywhere.
+- **Tests:** JPA store tests (+ optimistic locking, GitHub id rules), review store, snapshot hour
+  replacement and metrics, sync log fields, migration upgrade on PostgreSQL, sync identity and
+  metrics tests, review rule tests, controller validation tests; all re-run on PostgreSQL in CI.
+- **Docs:** database design rewritten, query plans (`EXPLAIN ANALYZE`), ADR 007 implementation
+  notes, ADR 015.
 
 ## Verification status (this step)
 
 | Check | Where | Result |
 |---|---|---|
-| Checkstyle 14.4.0 on all Java code | Claude's workspace | clean (after 8 findings were fixed) |
-| Java syntax of all sources | Claude's workspace (javac without libraries) | no syntax errors |
-| New duplicate-safe SQL | Claude's workspace: PostgreSQL 17.11 and H2 2.3.232 | same results on both; no error inside a transaction |
-| Index usage for the history query | PostgreSQL 17.11, `EXPLAIN` | uses `idx_snapshot_repository_time` |
-| Frontend: Prettier, ESLint, `tsc`, 64 tests, build | Claude's workspace | all pass |
-| npm audit (high) | Claude's workspace | 0 vulnerabilities |
-| Every locked npm package ≥ 7 days old | Claude's workspace (script) | pass; and the script fails on a too-new package |
-| Dockerfile (hadolint 2.15.1), compose file, workflows (actionlint 1.7.12) | Claude's workspace | clean |
-| Fake GitHub server | Claude's workspace | answers all endpoints as designed |
-| `./gradlew build` (compile with -Werror, Checkstyle, 198 tests) | **your laptop** | pending |
-| `./gradlew integrationTest`, E2E, Docker build/restart | **GitHub Actions** (needs Docker) | pending first CI run |
+| V4 on a fresh and an existing database | Claude's workspace: PostgreSQL 17.11 (Asia/Kolkata session time zone) and H2 2.3.232; CI: `MigrationUpgradePostgresTest` | pass |
+| Checkstyle, Java syntax | Claude's workspace | clean |
+| Backend build + unit tests, integration tests on PostgreSQL 17.12, E2E, Docker (prod profile, Hibernate validation against PostgreSQL), frontend | GitHub Actions on `wip/claude-m7` | all green (third run; the first two found a test expecting no GitHub id, fake GitHub reviews without ids, and a raw insert missing `snapshot_hour`) |
+| `.\gradlew.bat build` on your laptop | your laptop | pending |
+
+## Security alert (found 2026-11-29)
+
+GitHub's Dependabot reports **30 open alerts on `main`** (7 critical, 11 high, 12 moderate), almost
+all in libraries that Spring Boot 3.5.16 pins: Tomcat (critical), Spring Web MVC (critical, fixed
+only in the Spring Boot 4 line), Jackson, the PostgreSQL driver, Apache HttpComponents and
+commons-compress (via Testcontainers), plus the Gradle wrapper (8.14.4 has the fix). DevPulse binds
+to 127.0.0.1 locally and Docker publishes it on 127.0.0.1 only, which limits exposure, but this
+can't wait for Milestone 16. **Proposed next step, before Milestone 8:** a security pull request
+that overrides the patchable versions now, then the Spring Boot 4 migration as its own milestone.
 
 ## Known deviations (to fix, not hide)
 
-- `Instant.now()` used directly in `HealthController` and `GitHubClient` (Milestone 7/8).
 - Rate-limited responses carry `resetAt` but no `Retry-After` header (Milestone 8).
-- `SyncService` constructor has 11 parameters; Checkstyle rule suppressed there only until
-  Milestone 7's `@ConfigurationProperties`.
+- `RepositorySnapshot`'s 12-argument convenience constructor suppresses Checkstyle's parameter limit
+  (one parameter per column).
+- The history query's planner choice (time index instead of the composite index) is noted in
+  `query-plans.md` for Milestone 14.
 - npm 11.6 ignores `min-release-age`; enforcement is the CI dependency-age check.
 - Docker base images pinned by version tag, not digest (Milestone 13).
 
 ## Next move
 
-You: run `.\gradlew.bat build`, push the branch, open the PR, and send a screenshot of the checks.
-Me: fix anything CI finds, then tick the remaining Milestone 6 items and start Milestone 7.
+You: test the Milestone 7 zip, commit it on a branch, open the pull request, merge when green.
+Me: the security pull request above, then Milestone 8 (or the Spring Boot 4 migration first).

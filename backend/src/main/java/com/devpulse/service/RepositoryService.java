@@ -1,5 +1,7 @@
 package com.devpulse.service;
 
+import com.devpulse.config.CacheProperties;
+import com.devpulse.config.TrackingProperties;
 import com.devpulse.cache.TtlCache;
 import com.devpulse.github.GitHubApiException;
 import com.devpulse.github.GitHubCaches;
@@ -12,11 +14,9 @@ import com.devpulse.persistence.TrackedRepository;
 import com.devpulse.persistence.TrackedRepositoryStore;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -45,24 +45,22 @@ public class RepositoryService {
     private final Object trackingLock = new Object();
 
     /**
-     * @param clock           injected (instead of calling Instant.now()) so tests can control time
-     * @param cacheTtlSeconds how long a GitHub response stays fresh
-     * @param maxCacheEntries upper bound on cached repositories, so memory can't grow without limit
-     * @param maxTracked      upper bound on tracked repositories
+     * @param clock    injected (instead of calling Instant.now()) so tests can control time
+     * @param cache    how long a GitHub response stays fresh, and the most repositories cached at once
+     * @param tracking the most repositories that can be tracked
      */
     public RepositoryService(GitHubClient gitHub,
                              TrackedRepositoryStore trackedStore,
                              SnapshotStore snapshots,
                              Clock clock,
-                             @Value("${devpulse.cache.ttl-seconds:300}") long cacheTtlSeconds,
-                             @Value("${devpulse.cache.max-entries:500}") int maxCacheEntries,
-                             @Value("${devpulse.tracking.max-repositories:25}") int maxTracked) {
+                             CacheProperties cache,
+                             TrackingProperties tracking) {
         this.gitHub = gitHub;
         this.trackedStore = trackedStore;
         this.snapshots = snapshots;
         this.clock = clock;
-        this.cache = GitHubCaches.create(clock, Duration.ofSeconds(cacheTtlSeconds), maxCacheEntries);
-        this.maxTracked = maxTracked;
+        this.cache = GitHubCaches.create(clock, cache.ttl(), cache.maxEntries());
+        this.maxTracked = tracking.maxRepositories();
     }
 
     /**

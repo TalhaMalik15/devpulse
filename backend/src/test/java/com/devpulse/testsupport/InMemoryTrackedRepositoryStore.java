@@ -1,5 +1,6 @@
 package com.devpulse.testsupport;
 
+import com.devpulse.persistence.SyncRun.SyncStatus;
 import com.devpulse.persistence.TrackedRepository;
 import com.devpulse.persistence.TrackedRepositoryStore;
 import com.devpulse.service.RepositoryNames;
@@ -10,11 +11,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.UnaryOperator;
 
 /**
  * A TrackedRepositoryStore that lives in memory, for fast service tests.
  * It follows the same rules as the database version (case-insensitive, no duplicates),
- * which JdbcTrackedRepositoryStoreTest checks against a real database.
+ * which TrackedRepositoryStoreTest checks against a real database.
  */
 public final class InMemoryTrackedRepositoryStore implements TrackedRepositoryStore {
 
@@ -68,8 +70,29 @@ public final class InMemoryTrackedRepositoryStore implements TrackedRepositorySt
             return false;   // same rule as the database's UNIQUE constraint
         }
         rows.remove(current.getKey());
-        rows.put(newKey, new TrackedRepository(id, newOwner, newName, current.getValue().trackedAt()));
+        TrackedRepository old = current.getValue();
+        rows.put(newKey, new TrackedRepository(id, newOwner, newName, old.trackedAt(), old.githubId(),
+                old.lastSyncedAt(), old.lastSyncStatus()));
         return true;
+    }
+
+    @Override
+    public synchronized void updateDetails(long id, long githubId, String htmlUrl, String defaultBranch, String visibility) {
+        boolean idTakenElsewhere = rows.values().stream()
+                .anyMatch(r -> r.id() != id && Long.valueOf(githubId).equals(r.githubId()));
+        replace(id, r -> new TrackedRepository(r.id(), r.owner(), r.name(), r.trackedAt(),
+                (r.githubId() == null && !idTakenElsewhere) ? Long.valueOf(githubId) : r.githubId(),
+                r.lastSyncedAt(), r.lastSyncStatus()));
+    }
+
+    @Override
+    public synchronized void recordSyncResult(long id, SyncStatus status, Instant at) {
+        replace(id, r -> new TrackedRepository(r.id(), r.owner(), r.name(), r.trackedAt(), r.githubId(),
+                (status == SyncStatus.SUCCEEDED) ? at : r.lastSyncedAt(), status));
+    }
+
+    private void replace(long id, UnaryOperator<TrackedRepository> change) {
+        rows.replaceAll((key, row) -> (row.id() == id) ? change.apply(row) : row);
     }
 
     @Override

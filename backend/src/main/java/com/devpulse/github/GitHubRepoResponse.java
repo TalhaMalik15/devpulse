@@ -18,12 +18,15 @@ import java.time.Instant;
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record GitHubRepoResponse(
+        Long id,
         String name,
         Owner owner,
         @JsonProperty("html_url") String htmlUrl,
         @JsonProperty("stargazers_count") int stargazersCount,
         @JsonProperty("open_issues_count") int openIssuesCount,
-        @JsonProperty("pushed_at") Instant pushedAt) {
+        @JsonProperty("pushed_at") Instant pushedAt,
+        @JsonProperty("default_branch") String defaultBranch,
+        String visibility) {
 
     /** GitHub nests the owner: "owner": { "login": "facebook", ... } */
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -33,6 +36,7 @@ public record GitHubRepoResponse(
     /** Translate GitHub's shape into our own model. */
     public GitRepository toModel() {
         String ownerLogin = (owner != null) ? owner.login() : null;
-        return new GitRepository(ownerLogin, name, htmlUrl, stargazersCount, openIssuesCount, pushedAt);
+        return new GitRepository(ownerLogin, name, htmlUrl, stargazersCount, openIssuesCount, pushedAt,
+                id, defaultBranch, visibility);
     }
 }

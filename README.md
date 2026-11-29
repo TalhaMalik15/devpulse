@@ -4,7 +4,7 @@ Code-review health analytics for GitHub repositories.
 
 DevPulse measures how long pull requests wait for their first human review, how large and how old the review backlog is, and how both change over time, for engineering teams, open-source maintainers and technical leads. The full problem statement and requirements are in [docs/requirements.md](docs/requirements.md); every metric is defined in [docs/metrics.md](docs/metrics.md).
 
-**Status:** Milestones 1 to 5 complete; Milestone 6 (quality gates: CI, Testcontainers, end-to-end tests, Docker) in progress. The backend serves **live data from the GitHub REST API** (repository metadata plus analytics on open issues and pull requests) and **stores history in PostgreSQL**. An hourly background sync snapshots every tracked repository and records when each pull request got its first review, which powers **review-turnaround analytics**: median and 90th-percentile time to first review, who does first reviews, and which PRs have waited longest. A React dashboard, served by the same Spring Boot application, shows it all.
+**Status:** Milestones 1 to 6 complete; Milestone 7 (data model, JPA, validated settings, profiles) in progress. The backend serves **live data from the GitHub REST API** (repository metadata plus analytics on open issues and pull requests) and **stores history in PostgreSQL**. An hourly background sync snapshots every tracked repository and records when each pull request got its first review, which powers **review-turnaround analytics**: median and 90th-percentile time to first review, who does first reviews, and which PRs have waited longest. A React dashboard, served by the same Spring Boot application, shows it all.
 
 ## Documentation
 
@@ -25,7 +25,7 @@ DevPulse measures how long pull requests wait for their first human review, how 
 
 ## Tech stack
 
-**Backend:** Java 21 · Spring Boot 3.5 · PostgreSQL 17 · Flyway · Gradle (Kotlin DSL) · JUnit 5 · Mockito · H2 (tests)
+**Backend:** Java 21 · Spring Boot 3.5 · Spring Data JPA / Hibernate · JdbcClient · Bean Validation · PostgreSQL 17 · Flyway · Gradle (Kotlin DSL) · JUnit 5 · Mockito · H2 (tests)
 
 **Frontend:** React 19 · TypeScript 6 · Vite 8 · Vitest + Testing Library
 
@@ -64,7 +64,7 @@ export GITHUB_TOKEN="github_pat_..."          # optional
 
 The server starts on http://localhost:8080. The first sync runs one minute after startup, and you can trigger one any time with `POST /api/sync`.
 
-All environment variables are listed in [.env.example](.env.example). Other connection settings default to a local database, and can be overridden with `DEVPULSE_DB_URL` (default `jdbc:postgresql://localhost:5432/devpulse`) and `DEVPULSE_DB_USER` (default `devpulse`).
+All environment variables are listed in [.env.example](.env.example). Settings are validated at startup, and two profiles exist: `dev` (the default) and `prod` (set `SPRING_PROFILES_ACTIVE=prod`; it has no localhost database fallback and logs less). Other connection settings default to a local database, and can be overridden with `DEVPULSE_DB_URL` (default `jdbc:postgresql://localhost:5432/devpulse`) and `DEVPULSE_DB_USER` (default `devpulse`).
 
 ### 3. Dashboard (frontend)
 
@@ -241,7 +241,7 @@ Errors use the standard [Problem Details](https://www.rfc-editor.org/rfc/rfc9457
 
 ## Data model
 
-The ER diagrams (current schema and the Milestone 7 target) are in [docs/architecture/database-design.md](docs/architecture/database-design.md). In short:
+The ER diagram, identity rules, transactions, deletion behaviour and retention are in [docs/architecture/database-design.md](docs/architecture/database-design.md), and measured query plans in [query-plans.md](docs/architecture/query-plans.md). The short version below describes the tables up to V3; V4 added GitHub ids, a review table, review metrics on snapshots and a richer sync log.
 
 ```
 tracked_repository                 repository_snapshot                       sync_run

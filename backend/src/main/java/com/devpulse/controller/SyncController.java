@@ -1,9 +1,10 @@
 package com.devpulse.controller;
 
 import com.devpulse.persistence.SyncRun;
-import com.devpulse.service.InvalidParameterException;
 import com.devpulse.sync.SyncReport;
 import com.devpulse.sync.SyncService;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -33,11 +34,12 @@ public class SyncController {
         return sync.syncAll();
     }
 
+    /** Bean Validation checks the range before this method runs; a violation becomes a 400. */
     @GetMapping("/runs")
-    public List<SyncRun> recentRuns(@RequestParam(defaultValue = "50") int limit) {
-        if (limit < 1 || limit > MAX_LIMIT) {
-            throw new InvalidParameterException("limit must be between 1 and " + MAX_LIMIT);
-        }
+    public List<SyncRun> recentRuns(@RequestParam(defaultValue = "50")
+                                    @Min(value = 1, message = "limit must be between 1 and " + MAX_LIMIT)
+                                    @Max(value = MAX_LIMIT, message = "limit must be between 1 and " + MAX_LIMIT)
+                                    int limit) {
         return sync.recentRuns(limit);
     }
 }

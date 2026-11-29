@@ -1,5 +1,7 @@
 package com.devpulse.insights;
 
+import com.devpulse.config.CacheProperties;
+import com.devpulse.config.InsightsProperties;
 import com.devpulse.cache.TtlCache;
 import com.devpulse.github.GitHubCaches;
 import com.devpulse.github.GitHubClient;
@@ -7,7 +9,6 @@ import com.devpulse.github.PagedResult;
 import com.devpulse.model.Issue;
 import com.devpulse.model.PullRequest;
 import com.devpulse.service.RepositoryNames;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
@@ -31,15 +32,14 @@ public class InsightsService {
     private final TtlCache<PagedResult<PullRequest>> pullCache;
 
     /**
-     * @param maxCacheEntries repos per cache; lower than the repository cache because each entry
-     *                        can hold hundreds of items
-     * @param staleDays       no activity for at least this many days = stale
+     * @param cache    cache lifetime, and how many repositories' lists are cached (fewer than repositories,
+     *                 because each entry can hold hundreds of items)
+     * @param insights no activity for at least {@code staleDays} days = stale
      */
-    public InsightsService(GitHubClient gitHub,
-                           Clock clock,
-                           @Value("${devpulse.cache.ttl-seconds:300}") long cacheTtlSeconds,
-                           @Value("${devpulse.cache.max-insight-entries:100}") int maxCacheEntries,
-                           @Value("${devpulse.insights.stale-days:30}") int staleDays) {
+    public InsightsService(GitHubClient gitHub, Clock clock, CacheProperties cache, InsightsProperties insights) {
+        long cacheTtlSeconds = cache.ttlSeconds();
+        int maxCacheEntries = cache.maxInsightEntries();
+        int staleDays = insights.staleDays();
         if (staleDays < 1) {
             throw new IllegalArgumentException("devpulse.insights.stale-days must be at least 1");
         }

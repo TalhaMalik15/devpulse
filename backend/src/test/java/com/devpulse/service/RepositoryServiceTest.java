@@ -1,5 +1,7 @@
 package com.devpulse.service;
 
+import com.devpulse.config.TrackingProperties;
+import com.devpulse.config.CacheProperties;
 import com.devpulse.github.GitHubApiException;
 import com.devpulse.github.GitHubClient;
 import com.devpulse.github.GitHubRateLimitException;
@@ -64,7 +66,8 @@ class RepositoryServiceTest {
 
     private RepositoryService newService(int maxCacheEntries, int maxTracked) {
         store = InMemoryTrackedRepositoryStore.with(STARS.keySet().toArray(String[]::new));
-        return new RepositoryService(gitHub, store, snapshots, clock, TTL_SECONDS, maxCacheEntries, maxTracked);
+        return new RepositoryService(gitHub, store, snapshots, clock,
+                new CacheProperties(TTL_SECONDS, maxCacheEntries, 100), new TrackingProperties(maxTracked));
     }
 
     private static GitRepository repo(String owner, String name) {

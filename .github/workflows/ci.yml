@@ -9,7 +9,8 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    # main, plus wip/* test branches (checked by CI before they become a pull request)
+    branches: [main, "wip/**"]
   pull_request:
 
 permissions:

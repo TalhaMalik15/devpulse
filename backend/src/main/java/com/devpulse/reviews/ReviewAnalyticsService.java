@@ -1,5 +1,6 @@
 package com.devpulse.reviews;
 
+import com.devpulse.config.HistoryProperties;
 import com.devpulse.persistence.PullRequestStore;
 import com.devpulse.persistence.PullRequestStore.ReviewAggregates;
 import com.devpulse.persistence.TrackedRepository;
@@ -7,7 +8,6 @@ import com.devpulse.persistence.TrackedRepositoryStore;
 import com.devpulse.service.InvalidParameterException;
 import com.devpulse.service.RepositoryNames;
 import com.devpulse.service.RepositoryNotTrackedException;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
@@ -27,14 +27,12 @@ public class ReviewAnalyticsService {
     private final Clock clock;
     private final int maxDays;
 
-    public ReviewAnalyticsService(TrackedRepositoryStore trackedStore,
-                                  PullRequestStore pullRequests,
-                                  Clock clock,
-                                  @Value("${devpulse.history.max-days:90}") int maxDays) {
+    public ReviewAnalyticsService(TrackedRepositoryStore trackedStore, PullRequestStore pullRequests, Clock clock,
+                                  HistoryProperties history) {
         this.trackedStore = trackedStore;
         this.pullRequests = pullRequests;
         this.clock = clock;
-        this.maxDays = maxDays;
+        this.maxDays = history.maxDays();
     }
 
     /**
