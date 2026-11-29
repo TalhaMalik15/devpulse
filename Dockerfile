@@ -18,7 +18,7 @@ COPY frontend/ ./
 RUN npm run build
 
 # ---- Stage 2: build the Spring Boot jar --------------------------------------------------------
-FROM eclipse-temurin:21.0.13.1_2-jdk-alpine AS backend
+FROM eclipse-temurin:24.0.2_12-jdk-alpine AS backend
 WORKDIR /app
 COPY gradlew settings.gradle.kts gradle.properties ./
 COPY gradle/ gradle/
@@ -31,7 +31,7 @@ COPY --from=frontend /app/backend/src/main/resources/static/ backend/src/main/re
 RUN ./gradlew --no-daemon :backend:bootJar
 
 # ---- Stage 3: the runtime image ------------------------------------------------------------------
-FROM eclipse-temurin:21.0.13.1_2-jre-alpine
+FROM eclipse-temurin:24.0.2_12-jre-alpine
 # Run as an unprivileged user: if the app were ever compromised, the attacker isn't root.
 # A fixed numeric id, so file ownership means the same thing on any host.
 RUN addgroup -S -g 10001 devpulse && adduser -S -u 10001 -G devpulse -H -s /sbin/nologin devpulse
