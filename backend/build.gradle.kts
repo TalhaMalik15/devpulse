@@ -28,6 +28,25 @@ repositories {
     mavenCentral()
 }
 
+// Security overrides (see docs/security/dependency-alerts.md). Spring Boot 3.5.16 is the last
+// open-source 3.5 release, so its own pins no longer receive fixes. These raise individual
+// libraries to patched releases in the same major/minor line, each public for at least 7 days.
+// Remove every line here when moving to Spring Boot 4 (its versions are newer).
+extra["tomcat.version"] = "10.1.62"           // 7 alerts, 5 critical (fixed in 10.1.56 to 10.1.59)
+extra["jackson-bom.version"] = "2.21.8"       // 11 alerts (fixed in 2.21.5 to 2.21.7)
+extra["postgresql.version"] = "42.7.14"       // channel-binding downgrade (fixed in 42.7.12)
+extra["httpclient5.version"] = "5.6.5"        // connection leak (fixed in 5.6.3)
+extra["httpcore5.version"] = "5.4.4"          // header and HPACK memory exhaustion (fixed in 5.4.3)
+extra["log4j2.version"] = "2.25.5"            // MapMessage JSON encoding (fixed in 2.25.5)
+extra["commons-lang3.version"] = "3.22.0"     // uncontrolled recursion (fixed in 3.18.0)
+
+dependencyManagement {
+    dependencies {
+        // Not managed by Spring Boot; arrives through Testcontainers (test classpath only).
+        dependency("org.apache.commons:commons-compress:1.28.0") // 2 alerts (fixed in 1.26.0)
+    }
+}
+
 dependencies {
     // Web server (Tomcat), REST controllers and JSON conversion
     implementation("org.springframework.boot:spring-boot-starter-web")

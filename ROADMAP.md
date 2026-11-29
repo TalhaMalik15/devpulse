@@ -17,9 +17,11 @@ short version. A milestone is done when every bullet mapped to it is ticked with
 - [x] **Milestone 6: Quality gates** (PR #2, all CI checks green). Testcontainers (real PostgreSQL in tests), Playwright end-to-end
   tests, Checkstyle + SpotBugs + JaCoCo, ESLint + Prettier, dependency scanning, Dockerfile,
   docker-compose, GitHub Actions CI. Moved before the feature work so CI checks everything after it.
-- [ ] **Milestone 7: Backend architecture and database** (built and green in CI; awaiting your pull request). JPA/Hibernate for entities next to plain SQL for
+- [x] **Milestone 7: Backend architecture and database** (PR #12). JPA/Hibernate for entities next to plain SQL for
   analytics, GitHub numeric ids as identity, reviews table, extra columns, ID-based endpoints,
   `@ConfigurationProperties`, Bean Validation, profiles, transactions, optimistic locking.
+- [ ] **Milestone 7b: Security and Spring Boot 4.** Version overrides for the 28 patchable Dependabot
+  alerts and the Gradle 9 wrapper (security PR), then the Spring Boot 4 migration (ADR 016).
 - [ ] **Milestone 8: GitHub integration hardening.** Retries with exponential backoff and jitter,
   authentication and unavailable exceptions, review pagination, closed-PR retrieval.
 - [ ] **Milestone 9: Review analytics engine.** Full classification rules, min/max, % within 24h/48h/target,
@@ -35,7 +37,7 @@ short version. A milestone is done when every bullet mapped to it is ticked with
 - [ ] **Milestone 14: Monitoring, observability and performance.** Actuator, structured logs, metrics,
   query optimisation with `EXPLAIN`, benchmarks with documented conditions.
 - [ ] **Milestone 15: Product features.** The essential and advanced features from Phase 13.
-- [ ] **Milestone 16: Deployment.** Managed PostgreSQL, hosting, live demo, Spring Boot 4 migration if due.
+- [ ] **Milestone 16: Deployment.** Managed PostgreSQL, hosting, live demo.
 - [ ] **Milestone 17: Documentation, polish, release and evidence.** Final README, docs, functional and
   visual verification, v1.0.0 release, your engineering notes.
 

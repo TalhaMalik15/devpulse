@@ -10,6 +10,11 @@ updates:
     groups:
       spring-boot:
         patterns: ["org.springframework.boot*"]
+    ignore:
+      # Spring Boot 4 needs code changes (Jackson 3, new starters), so it is its own milestone
+      # done by hand, not a version bump. Minor and patch updates still come through.
+      - dependency-name: "org.springframework.boot*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: npm
     directory: /frontend
     schedule: { interval: weekly }
@@ -17,6 +22,10 @@ updates:
     groups:
       lint-and-format:
         patterns: ["eslint*", "@eslint/*", "typescript-eslint", "prettier", "globals"]
+    ignore:
+      # typescript-eslint does not support TypeScript 7 yet (ADR 014).
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: monthly }
@@ -25,3 +34,8 @@ updates:
     directory: /
     schedule: { interval: monthly }
     cooldown: { default-days: 7 }
+    ignore:
+      # The Java version is a deliberate choice (Java 21 LTS, matching the Gradle toolchain), so a
+      # new Java major is changed by hand everywhere at once, never only in the Dockerfile.
+      - dependency-name: "eclipse-temurin"
+        update-types: ["version-update:semver-major"]

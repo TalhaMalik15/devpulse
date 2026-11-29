@@ -30,6 +30,7 @@ than one pull request. The bullets for each row are in `docs/CHECKLIST_TRACKER.m
 | 5 | Write requirements and metric definitions · Architecture, request-flow and ER diagrams · ADRs for existing decisions · Migrate the build from Maven to Gradle · Add AGENTS.md, licence, templates, .env.example |
 | 6 | Run persistence tests on real PostgreSQL with Testcontainers · Playwright end-to-end tests · Checkstyle, SpotBugs and JaCoCo · ESLint and Prettier · Dependency vulnerability scanning · Dockerfile and docker-compose · GitHub Actions CI |
 | 7 | Identify repositories and PRs by GitHub id · Add the reviews table · JPA entities with optimistic locking · ID-based endpoints · Configuration properties and profiles · Bean Validation |
+| 7b | Security overrides for 28 alerts · Migrate to Spring Boot 4 (ADR 016) |
 | 8 | Retries with backoff and jitter · Paginate review fetching · Distinguish authentication and availability errors · Retrieve closed PRs |
 | 9 | Review classification rules · Latency min/max and % within 24h/48h/target · Backlog age buckets and growth · Period comparison · Statistical edge-case tests |
 | 10 | Spring Cache with Caffeine · Per-repository manual sync · Sync status · Database-level sync lock · Transactional per-repository writes · Graceful shutdown |
@@ -38,7 +39,7 @@ than one pull request. The bullets for each row are in `docs/CHECKLIST_TRACKER.m
 | 13 | Authenticate write endpoints · Rate-limit the API · Security review of inputs and secrets |
 | 14 | Actuator and health checks · Structured logging · Metrics · Query optimisation · Benchmarks |
 | 15 | Essential product features · Advanced product features |
-| 16 | Migrate to Spring Boot 4 · Managed PostgreSQL · Deploy and live demo |
+| 16 | Managed PostgreSQL · Deploy and live demo |
 | 17 | Final README and docs · Functional and visual verification · v1.0.0 release · Demo video |
 
 ## The loop for every change

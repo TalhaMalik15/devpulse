@@ -8,7 +8,7 @@
 # Base image versions are pinned exactly (each published at least 7 days before it was chosen).
 
 # ---- Stage 1: build the React dashboard --------------------------------------------------------
-FROM node:24.22.3-alpine AS frontend
+FROM node:26.13.1-alpine AS frontend
 WORKDIR /app/frontend
 # Dependencies first, so this slow layer is cached until package-lock.json changes.
 COPY frontend/package.json frontend/package-lock.json frontend/.npmrc ./

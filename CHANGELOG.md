@@ -7,6 +7,22 @@ versions may contain breaking changes; each one is marked **Breaking**.
 
 ## [Unreleased]
 
+### Security
+- Overrode the versions Spring Boot 3.5.16 pins for Tomcat (10.1.62), Jackson (2.21.8), the
+  PostgreSQL driver (42.7.14), HttpComponents (5.6.5 / 5.4.4), Log4j API (2.25.5), Commons Lang
+  (3.22.0) and, for tests, Commons Compress (1.28.0). Closes 26 Dependabot alerts, 5 of them critical.
+- Gradle wrapper 8.14.3 → 9.9.2 (2 high alerts).
+- Two critical Spring Web MVC alerts have no open-source fix on Spring Boot 3.5; DevPulse doesn't
+  use the affected features (`XsltView`, Server-Sent Events). Recorded in
+  `docs/security/dependency-alerts.md`; ADR 016 proposes the Spring Boot 4 migration next.
+
+### Changed (dependencies)
+- Docker and CI build the frontend on Node 26.13.1 (LTS).
+- Frontend test tooling: jsdom 31.0.1, @testing-library/jest-dom 8.0.0, user-event 14.6.13,
+  @vitejs/plugin-react 6.3.0.
+- Dependabot ignores major versions of Spring Boot (migrated by hand), TypeScript (ADR 014) and
+  the Java base image (Java 21 is chosen deliberately).
+
 ### Added (Milestone 7: backend architecture and database)
 - Migration V4: GitHub ids on repositories and pull requests, a `review` table holding every
   submitted review, review metrics and a one-per-hour rule on snapshots, and duration, volumes,

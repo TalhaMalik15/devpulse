@@ -2,6 +2,8 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-28
+- **Update 2026-11-29:** the wrapper moved to Gradle 9.9.2 to fix two Gradle security alerts
+  (`docs/security/dependency-alerts.md`); the decision itself is unchanged.
 
 ## Problem
 

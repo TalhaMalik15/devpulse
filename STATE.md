@@ -3,7 +3,7 @@
 The single source of truth for where DevPulse stands. Updated after every change and at
 every session handoff. If this file and the code disagree, the code wins and this file is stale.
 
-_Last updated: 2026-11-29, Milestone 7 green in CI on test branch `wip/claude-m7`; waiting for your pull request._
+_Last updated: 2026-11-29, Milestone 7 merged (PR #12); security pull request on test branch `wip/claude-security`._
 
 ## Phase
 
@@ -12,7 +12,8 @@ _Last updated: 2026-11-29, Milestone 7 green in CI on test branch `wip/claude-m7
 | 1 to 4. Spring Boot, GitHub integration, PostgreSQL + sync, React dashboard | ✅ done |
 | 5. Foundation: docs, ADRs, Gradle, templates | ✅ merged (PR #1) |
 | 6. Quality gates: CI, Testcontainers, E2E, static analysis, Docker | ✅ all 8 CI checks green on PR #2; `main` protected by ruleset "protect main" |
-| 7. Backend architecture and database | 🟡 built; all CI checks green on `wip/claude-m7`; needs your test run and pull request |
+| 7. Backend architecture and database | ✅ merged (PR #12) |
+| 7b. Security overrides, then Spring Boot 4 | 🟡 security PR on `wip/claude-security`; Spring Boot 4 migration next (ADR 016, proposed) |
 | 8 to 17 | ⬜ see `ROADMAP.md` and `docs/CHECKLIST_TRACKER.md` |
 
 ## Where state lives
@@ -63,15 +64,12 @@ _Last updated: 2026-11-29, Milestone 7 green in CI on test branch `wip/claude-m7
 | Backend build + unit tests, integration tests on PostgreSQL 17.12, E2E, Docker (prod profile, Hibernate validation against PostgreSQL), frontend | GitHub Actions on `wip/claude-m7` | all green (third run; the first two found a test expecting no GitHub id, fake GitHub reviews without ids, and a raw insert missing `snapshot_hour`) |
 | `.\gradlew.bat build` on your laptop | your laptop | pending |
 
-## Security alert (found 2026-11-29)
+## Security alerts (found 2026-11-29)
 
-GitHub's Dependabot reports **30 open alerts on `main`** (7 critical, 11 high, 12 moderate), almost
-all in libraries that Spring Boot 3.5.16 pins: Tomcat (critical), Spring Web MVC (critical, fixed
-only in the Spring Boot 4 line), Jackson, the PostgreSQL driver, Apache HttpComponents and
-commons-compress (via Testcontainers), plus the Gradle wrapper (8.14.4 has the fix). DevPulse binds
-to 127.0.0.1 locally and Docker publishes it on 127.0.0.1 only, which limits exposure, but this
-can't wait for Milestone 16. **Proposed next step, before Milestone 8:** a security pull request
-that overrides the patchable versions now, then the Spring Boot 4 migration as its own milestone.
+Dependabot reported 30 open alerts on `main` (7 critical). The security pull request overrides
+the patchable versions (28 alerts) and records the 2 unfixable Spring Web MVC alerts as not
+reachable (no `XsltView`, no Server-Sent Events). Full table: `docs/security/dependency-alerts.md`.
+Spring Boot 4 migration comes next (ADR 016).
 
 ## Known deviations (to fix, not hide)
 
@@ -85,5 +83,6 @@ that overrides the patchable versions now, then the Spring Boot 4 migration as i
 
 ## Next move
 
-You: test the Milestone 7 zip, commit it on a branch, open the pull request, merge when green.
-Me: the security pull request above, then Milestone 8 (or the Spring Boot 4 migration first).
+You: take the security branch, test it, open the pull request, merge when green; close Dependabot
+PRs #3, #5 and #8 (the others close themselves when this merges).
+Me: the Spring Boot 4 migration (ADR 016), then Milestone 8.
