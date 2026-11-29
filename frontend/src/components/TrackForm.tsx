@@ -15,10 +15,10 @@ export function TrackForm({ onTracked }: TrackFormProps) {
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
-    if (busy) return                                   // ignore double-submits while a request is in flight
+    if (busy) return // ignore double-submits while a request is in flight
     const parsed = parseRepoInput(value)
     if (!parsed.ok) {
-      setError(parsed.error)                           // caught before any request is sent
+      setError(parsed.error) // caught before any request is sent
       return
     }
     setBusy(true)
@@ -35,7 +35,7 @@ export function TrackForm({ onTracked }: TrackFormProps) {
   }
 
   return (
-    <form className="track-form" onSubmit={handleSubmit} noValidate>
+    <form className="track-form" onSubmit={(event) => void handleSubmit(event)} noValidate>
       <label htmlFor="track-input" className="sidebar-title">
         Track a repository
       </label>

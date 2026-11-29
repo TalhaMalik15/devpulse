@@ -7,6 +7,9 @@ target/
 # Frontend: installed packages and build output (package-lock.json IS committed)
 frontend/node_modules/
 frontend/dist/
+frontend/playwright-report/
+frontend/test-results/
+frontend/coverage/
 *.tsbuildinfo
 # The built dashboard (npm run build writes it here for Spring Boot to serve)
 backend/src/main/resources/static/

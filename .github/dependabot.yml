@@ -1,0 +1,27 @@
+# Dependabot opens pull requests for dependency updates, which then go through CI like any other
+# change. The cooldown waits 7 days after a release before proposing it, matching DevPulse's rule
+# of only adopting versions that have been public for a week.
+version: 2
+updates:
+  - package-ecosystem: gradle
+    directory: /
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    groups:
+      spring-boot:
+        patterns: ["org.springframework.boot*"]
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    groups:
+      lint-and-format:
+        patterns: ["eslint*", "@eslint/*", "typescript-eslint", "prettier", "globals"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }
+    cooldown: { default-days: 7 }
+  - package-ecosystem: docker
+    directory: /
+    schedule: { interval: monthly }
+    cooldown: { default-days: 7 }

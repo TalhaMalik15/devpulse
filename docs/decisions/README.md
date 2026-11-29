@@ -17,5 +17,8 @@ never rewritten after the fact; a changed decision gets a new ADR that supersede
 | [009](009-spring-boot-version.md) | Stay on Spring Boot 3.5 until deployment | Accepted |
 | [010](010-repository-layout.md) | `backend/` + `frontend/`, packages by responsibility | Accepted |
 | [011](011-server-side-github-access.md) | The browser never calls GitHub | Accepted |
+| [012](012-code-quality-tooling.md) | Checkstyle, warnings as errors, ESLint, Prettier, CodeQL | Accepted |
+| [013](013-containers-and-ci.md) | Docker image, docker-compose, GitHub Actions CI | Accepted |
+| [014](014-typescript-6-for-linting.md) | TypeScript 6.0 so typescript-eslint can lint the code | Accepted |
 
 New ADRs start from [`template.md`](template.md).

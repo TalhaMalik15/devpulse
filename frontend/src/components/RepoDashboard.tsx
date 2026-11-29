@@ -59,7 +59,11 @@ function SummaryCards({ summary }: { summary: RepositorySummary }) {
   return (
     <>
       <div className="stat-grid">
-        <StatCard label="Open PRs" value={String(summary.openPullRequests)} hint={`${summary.draftPullRequests} drafts`} />
+        <StatCard
+          label="Open PRs"
+          value={String(summary.openPullRequests)}
+          hint={`${summary.draftPullRequests} drafts`}
+        />
         <StatCard
           label="Waiting for review"
           value={String(summary.pullRequestsWaitingForReview)}
@@ -111,7 +115,9 @@ function ReviewSection({ report }: { report: ReviewReport }) {
                 <th scope="col">PR</th>
                 <th scope="col">Title</th>
                 <th scope="col">Author</th>
-                <th scope="col" className="num">Waiting</th>
+                <th scope="col" className="num">
+                  Waiting
+                </th>
               </tr>
             </thead>
             <tbody>

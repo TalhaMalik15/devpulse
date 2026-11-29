@@ -108,6 +108,7 @@ sync stored, which is why they stay fast and work during GitHub outages.
 
 ## Deployment shape
 
-Today: one jar (`backend/build/libs/devpulse.jar`) containing the API and the built dashboard,
-plus PostgreSQL. Milestone 6 packages it as a Docker image with docker-compose; Milestone 16
-deploys it with managed PostgreSQL.
+One Docker image (multi-stage `Dockerfile`: Node builds the dashboard, a JDK builds the jar, a
+JRE runs it as an unprivileged user) plus PostgreSQL, wired together by `docker-compose.yml` with
+the database in a named volume. Without Docker, the same jar (`backend/build/libs/devpulse.jar`)
+runs directly. Milestone 16 deploys it with managed PostgreSQL. Why: ADR 013.

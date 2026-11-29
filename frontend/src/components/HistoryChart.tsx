@@ -1,4 +1,5 @@
 import { useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { niceCeiling } from '../chartScale'
 import { formatAxisTime, formatDateTime } from '../format'
 import type { Snapshot } from '../types'
 
@@ -30,16 +31,6 @@ const PLOT_W = WIDTH - MARGIN.left - MARGIN.right
 const PLOT_H = HEIGHT - MARGIN.top - MARGIN.bottom
 const MIN_LABEL_GAP = 14
 
-/** A round number at or above `value`, so the y-axis tops out at 10, 20, 50, 100... not 47. */
-export function niceCeiling(value: number): number {
-  if (value <= 1) return 1
-  const magnitude = 10 ** Math.floor(Math.log10(value))
-  for (const step of [1, 2, 2.5, 5, 10]) {
-    if (step * magnitude >= value) return step * magnitude
-  }
-  return 10 * magnitude
-}
-
 interface HistoryChartProps {
   snapshots: Snapshot[]
 }
@@ -48,7 +39,9 @@ export function HistoryChart({ snapshots }: HistoryChartProps) {
   const [active, setActive] = useState<number | null>(null)
 
   if (snapshots.length === 0) {
-    return <p className="muted">No history yet. The sync saves a snapshot every hour, so the first point appears soon.</p>
+    return (
+      <p className="muted">No history yet. The sync saves a snapshot every hour, so the first point appears soon.</p>
+    )
   }
 
   const times = snapshots.map((s) => new Date(s.capturedAt).getTime())
@@ -102,82 +95,80 @@ export function HistoryChart({ snapshots }: HistoryChartProps) {
 
       <div className="chart-frame">
         <div className="chart-inner">
-        <svg
-          viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
-          role="img"
-          aria-label={`Pull request backlog over ${snapshots.length} snapshot${snapshots.length === 1 ? '' : 's'}. Use the arrow keys to read values, or open the data table below.`}
-          tabIndex={0}
-          onPointerMove={(e) => setActive(nearestIndex(e))}
-          onPointerLeave={() => setActive(null)}
-          onFocus={() => setActive(last)}
-          onBlur={() => setActive(null)}
-          onKeyDown={handleKey}
-        >
-          {/* Recessive grid and y-axis labels: 0, half, max. */}
-          {[0, yMax / 2, yMax].map((tick) => (
-            <g key={tick}>
-              <line className="grid" x1={MARGIN.left} x2={MARGIN.left + PLOT_W} y1={y(tick)} y2={y(tick)} />
-              <text className="axis-label" x={MARGIN.left - 8} y={y(tick)} dy="0.32em" textAnchor="end">
-                {Number.isInteger(tick) ? tick : tick.toFixed(1)}
-              </text>
-            </g>
-          ))}
+          <svg
+            viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
+            role="img"
+            aria-label={`Pull request backlog over ${snapshots.length} snapshot${snapshots.length === 1 ? '' : 's'}. Use the arrow keys to read values, or open the data table below.`}
+            tabIndex={0}
+            onPointerMove={(e) => setActive(nearestIndex(e))}
+            onPointerLeave={() => setActive(null)}
+            onFocus={() => setActive(last)}
+            onBlur={() => setActive(null)}
+            onKeyDown={handleKey}
+          >
+            {/* Recessive grid and y-axis labels: 0, half, max. */}
+            {[0, yMax / 2, yMax].map((tick) => (
+              <g key={tick}>
+                <line className="grid" x1={MARGIN.left} x2={MARGIN.left + PLOT_W} y1={y(tick)} y2={y(tick)} />
+                <text className="axis-label" x={MARGIN.left - 8} y={y(tick)} dy="0.32em" textAnchor="end">
+                  {Number.isInteger(tick) ? tick : tick.toFixed(1)}
+                </text>
+              </g>
+            ))}
 
-          {/* X-axis: first and last date. */}
-          <text className="axis-label" x={x(0)} y={HEIGHT - 6} textAnchor={snapshots.length === 1 ? 'middle' : 'start'}>
-            {formatAxisTime(snapshots[0].capturedAt, t1 - t0)}
-          </text>
-          {snapshots.length > 1 && (
-            <text className="axis-label" x={x(last)} y={HEIGHT - 6} textAnchor="end">
-              {formatAxisTime(snapshots[last].capturedAt, t1 - t0)}
+            {/* X-axis: first and last date. */}
+            <text
+              className="axis-label"
+              x={x(0)}
+              y={HEIGHT - 6}
+              textAnchor={snapshots.length === 1 ? 'middle' : 'start'}
+            >
+              {formatAxisTime(snapshots[0].capturedAt, t1 - t0)}
             </text>
-          )}
+            {snapshots.length > 1 && (
+              <text className="axis-label" x={x(last)} y={HEIGHT - 6} textAnchor="end">
+                {formatAxisTime(snapshots[last].capturedAt, t1 - t0)}
+              </text>
+            )}
+
+            {active !== null && (
+              <line className="crosshair" x1={x(active)} x2={x(active)} y1={MARGIN.top} y2={MARGIN.top + PLOT_H} />
+            )}
+
+            {SERIES.map((series, s) => (
+              <g key={series.key} className={series.className}>
+                {snapshots.length > 1 && (
+                  <polyline
+                    className="line"
+                    points={snapshots.map((_, i) => `${x(i)},${y(value(i, series.key))}`).join(' ')}
+                  />
+                )}
+                {/* Markers only while there are few points; on a long series they'd be clutter. */}
+                {(snapshots.length <= 48 ? snapshots.map((_, i) => i) : active !== null ? [active] : []).map((i) => (
+                  <circle key={i} className="marker" cx={x(i)} cy={y(value(i, series.key))} r={4} />
+                ))}
+                <text className="direct-label" x={x(last) + 10} y={labelY[s]} dy="0.32em">
+                  {series.label} {value(last, series.key)}
+                </text>
+              </g>
+            ))}
+          </svg>
 
           {active !== null && (
-            <line className="crosshair" x1={x(active)} x2={x(active)} y1={MARGIN.top} y2={MARGIN.top + PLOT_H} />
-          )}
-
-          {SERIES.map((series, s) => (
-            <g key={series.key} className={series.className}>
-              {snapshots.length > 1 && (
-                <polyline
-                  className="line"
-                  points={snapshots.map((_, i) => `${x(i)},${y(value(i, series.key))}`).join(' ')}
-                />
-              )}
-              {/* Markers only while there are few points; on a long series they'd be clutter. */}
-              {(snapshots.length <= 48 ? snapshots.map((_, i) => i) : active !== null ? [active] : []).map((i) => (
-                <circle key={i} className="marker" cx={x(i)} cy={y(value(i, series.key))} r={4} />
+            <div className="tooltip" style={{ left: `${(x(active) / WIDTH) * 100}%` }} role="status" aria-live="polite">
+              <div className="tooltip-title">{formatDateTime(snapshots[active].capturedAt)}</div>
+              {SERIES.map((series) => (
+                <div key={series.key} className="tooltip-row">
+                  <span className={`swatch ${series.className}`} aria-hidden="true" />
+                  {series.label}: <strong>{value(active, series.key)}</strong>
+                </div>
               ))}
-              <text className="direct-label" x={x(last) + 10} y={labelY[s]} dy="0.32em">
-                {series.label} {value(last, series.key)}
-              </text>
-            </g>
-          ))}
-        </svg>
-
-        {active !== null && (
-          <div
-            className="tooltip"
-            style={{ left: `${(x(active) / WIDTH) * 100}%` }}
-            role="status"
-            aria-live="polite"
-          >
-            <div className="tooltip-title">{formatDateTime(snapshots[active].capturedAt)}</div>
-            {SERIES.map((series) => (
-              <div key={series.key} className="tooltip-row">
-                <span className={`swatch ${series.className}`} aria-hidden="true" />
-                {series.label}: <strong>{value(active, series.key)}</strong>
-              </div>
-            ))}
-          </div>
-        )}
+            </div>
+          )}
         </div>
       </div>
 
-      {snapshots.length === 1 && (
-        <p className="note">One snapshot so far. Lines appear after the next hourly sync.</p>
-      )}
+      {snapshots.length === 1 && <p className="note">One snapshot so far. Lines appear after the next hourly sync.</p>}
 
       <details className="data-table">
         <summary>Show data table</summary>

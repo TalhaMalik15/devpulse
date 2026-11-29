@@ -4,7 +4,7 @@ Code-review health analytics for GitHub repositories.
 
 DevPulse measures how long pull requests wait for their first human review, how large and how old the review backlog is, and how both change over time, for engineering teams, open-source maintainers and technical leads. The full problem statement and requirements are in [docs/requirements.md](docs/requirements.md); every metric is defined in [docs/metrics.md](docs/metrics.md).
 
-**Status:** Milestones 1 to 4 complete; Milestone 5 (foundation: documentation, ADRs, Gradle) in progress. The backend serves **live data from the GitHub REST API** (repository metadata plus analytics on open issues and pull requests) and **stores history in PostgreSQL**. An hourly background sync snapshots every tracked repository and records when each pull request got its first review, which powers **review-turnaround analytics**: median and 90th-percentile time to first review, who does first reviews, and which PRs have waited longest. A React dashboard, served by the same Spring Boot application, shows it all.
+**Status:** Milestones 1 to 5 complete; Milestone 6 (quality gates: CI, Testcontainers, end-to-end tests, Docker) in progress. The backend serves **live data from the GitHub REST API** (repository metadata plus analytics on open issues and pull requests) and **stores history in PostgreSQL**. An hourly background sync snapshots every tracked repository and records when each pull request got its first review, which powers **review-turnaround analytics**: median and 90th-percentile time to first review, who does first reviews, and which PRs have waited longest. A React dashboard, served by the same Spring Boot application, shows it all.
 
 ## Documentation
 
@@ -18,6 +18,7 @@ DevPulse measures how long pull requests wait for their first human review, how 
 | [Synchronization flow](docs/architecture/synchronization-flow.md) | How the hourly sync works and fails safely |
 | [Decisions (ADRs)](docs/decisions/README.md) | Why each major technology and design was chosen |
 | [AGENTS.md](AGENTS.md) | Conventions, commands, architectural boundaries, testing rules |
+| [Testing](docs/testing.md) | Test layers, what each proves, how to run them |
 | [Workflow](docs/workflow.md) | Issues, branches, pull requests, releases |
 | [Checklist tracker](docs/CHECKLIST_TRACKER.md) | Every engineering-checklist item, mapped to a milestone |
 | [Changelog](CHANGELOG.md) | Notable changes per version |
@@ -26,9 +27,9 @@ DevPulse measures how long pull requests wait for their first human review, how 
 
 **Backend:** Java 21 · Spring Boot 3.5 · PostgreSQL 17 · Flyway · Gradle (Kotlin DSL) · JUnit 5 · Mockito · H2 (tests)
 
-**Frontend:** React 19 · TypeScript 7 · Vite 8 · Vitest + Testing Library
+**Frontend:** React 19 · TypeScript 6 · Vite 8 · Vitest + Testing Library
 
-Planned: Testcontainers, Playwright, Docker, GitHub Actions (Milestone 6). See [ROADMAP.md](ROADMAP.md) and the verified current state in [STATE.md](STATE.md).
+**Quality and delivery:** Testcontainers · Playwright · Checkstyle · ESLint · Prettier · CodeQL · Docker · GitHub Actions See [ROADMAP.md](ROADMAP.md) and the verified current state in [STATE.md](STATE.md).
 
 ## Running locally
 
@@ -87,10 +88,20 @@ java -jar backend/build/libs/devpulse.jar          # open http://localhost:8080
 
 `backend/src/main/resources/static` is generated output: it's git-ignored and emptied on every build.
 
+### With Docker (app + PostgreSQL in one command)
+
+```bash
+cp .env.example .env        # then set DEVPULSE_DB_PASSWORD (and optionally GITHUB_TOKEN)
+docker compose up --build   # open http://localhost:8080
+```
+
+The database keeps its data in a Docker volume between runs; `docker compose down -v` deletes it.
+
 ### Tests
 
 ```bash
 ./gradlew test               # backend (Windows: .\gradlew.bat test): needs neither PostgreSQL nor internet (H2 + faked GitHub)
+./gradlew integrationTest    # backend on real PostgreSQL (needs Docker)
 cd frontend && npm test      # frontend: components, API client, formatting, security checks
 ```
 
@@ -311,7 +322,6 @@ INDEX (repository_id, created_at)
 
 **Known limitations:**
 - DevPulse doesn't yet rate-limit its *own* API or require authentication (anyone who can reach it could trigger syncs, for example), so it isn't ready to be exposed publicly. Both are planned before deployment (Milestone 13).
-- Tests run the SQL on H2 rather than PostgreSQL. The schema is kept to portable SQL, and was also checked against PostgreSQL 17 by hand. Running the tests against real PostgreSQL in Docker (Testcontainers) is planned for Milestone 6.
 
 ## Project structure
 

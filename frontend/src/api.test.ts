@@ -36,7 +36,7 @@ describe('API client', () => {
   })
 
   it('calls the right URLs and methods', async () => {
-    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => jsonResponse(200, {}))
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(() => Promise.resolve(jsonResponse(200, {})))
 
     await getSummary('facebook', 'react')
     await getReviews('facebook', 'react', 30)
@@ -63,7 +63,7 @@ describe('API client', () => {
     expect(error).toBeInstanceOf(ApiError)
     expect((error as ApiError).status).toBe(503)
     expect((error as ApiError).message).toBe("GitHub's rate limit has been reached.")
-    expect(isBackendUnreachable(error)).toBe(false)     // the backend answered: don't blame the connection
+    expect(isBackendUnreachable(error)).toBe(false) // the backend answered: don't blame the connection
   })
 
   it('treats a non-JSON error (e.g. the dev proxy with the backend down) as unreachable', async () => {

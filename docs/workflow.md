@@ -14,8 +14,10 @@ pull requests and releases), so these steps are done by the author on GitHub, no
    turn on "Item closed → Done" and "Pull request merged → Done".
 3. **Milestones.** *Issues → Milestones → New milestone* for Milestones 5 to 17, so issues can be
    grouped and progress shows as a percentage.
-4. **Branch protection** (*Settings → Branches → Add rule* for `main`): require a pull request
-   before merging. From Milestone 6, also require the CI check to pass.
+4. **Branch protection** (*Settings → Branches → Add branch ruleset*, target `main`): turn on
+   "Require a pull request before merging", "Require status checks to pass" (add the CI jobs:
+   *Backend*, *Frontend*, *End-to-end*, *Docker image build and startup*, and *Analyze* for both
+   languages, once they've run at least once), and "Block force pushes".
 
 ## Issues to create
 

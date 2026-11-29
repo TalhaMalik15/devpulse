@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { getRepositories } from './api'
 import { ErrorMessage } from './components/ErrorMessage'
 import { RepoDashboard } from './components/RepoDashboard'
-import { fullName, RepoList } from './components/RepoList'
+import { RepoList } from './components/RepoList'
+import { fullName } from './format'
 import { TrackForm } from './components/TrackForm'
-import type { Repository } from './types'
 import { useApi } from './useApi'
 
 /**
@@ -19,10 +19,7 @@ export default function App() {
 
   // Keep showing the last good list while a reload is in flight, so the page doesn't flash empty
   // every time a repository is tracked or untracked.
-  const [lastList, setLastList] = useState<Repository[] | null>(null)
-  useEffect(() => {
-    if (repositories.status === 'success') setLastList(repositories.data)
-  }, [repositories])
+  const lastList = repositories.lastData
 
   const names = (lastList ?? []).map(fullName)
   // The selection must be a repository that's actually in the list (case-insensitive, like GitHub).
@@ -50,9 +47,7 @@ export default function App() {
           />
 
           <h2 className="sidebar-title">Tracked</h2>
-          {repositories.status === 'error' && (
-            <ErrorMessage {...repositories} context="Couldn't load repositories" />
-          )}
+          {repositories.status === 'error' && <ErrorMessage {...repositories} context="Couldn't load repositories" />}
           {lastList === null && repositories.status === 'loading' && <p className="muted">Loading…</p>}
           {lastList !== null && <RepoList repositories={lastList} selected={current} onSelect={setSelected} />}
         </aside>

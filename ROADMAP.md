@@ -4,19 +4,17 @@ DevPulse is being brought up to every bullet of `docs/ENGINEERING_CHECKLIST.md`.
 bullets is mapped to exactly one milestone in `docs/CHECKLIST_TRACKER.md`; this file is the
 short version. A milestone is done when every bullet mapped to it is ticked with evidence.
 
-## Done (before the checklist)
+## Done
 
 - [x] **Milestone 1:** Spring Boot foundation
 - [x] **Milestone 2:** GitHub API integration (repos, issues, PRs, pagination, caching)
 - [x] **Milestone 3:** PostgreSQL persistence, hourly sync, history, review turnaround
 - [x] **Milestone 4:** React dashboard, served by Spring Boot with CSP and caching
+- [x] **Milestone 5:** Foundation docs, ADRs, Gradle, templates (PR #1)
 
 ## Remaining (checklist order, with quality gates moved early)
 
-- [ ] **Milestone 5: Foundation.** Requirements, metric definitions, architecture and request-flow
-  diagrams, ER diagram, API list, ADRs, `AGENTS.md`, licence, `.env.example`, changelog,
-  PR and issue templates, `.editorconfig`, Maven to Gradle (Kotlin DSL).
-- [ ] **Milestone 6: Quality gates.** Testcontainers (real PostgreSQL in tests), Playwright end-to-end
+- [ ] **Milestone 6: Quality gates** (built; finishing after the first green CI run). Testcontainers (real PostgreSQL in tests), Playwright end-to-end
   tests, Checkstyle + SpotBugs + JaCoCo, ESLint + Prettier, dependency scanning, Dockerfile,
   docker-compose, GitHub Actions CI. Moved before the feature work so CI checks everything after it.
 - [ ] **Milestone 7: Backend architecture and database.** JPA/Hibernate for entities next to plain SQL for

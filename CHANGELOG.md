@@ -7,6 +7,33 @@ versions may contain breaking changes; each one is marked **Breaking**.
 
 ## [Unreleased]
 
+### Added (Milestone 6: quality gates)
+- GitHub Actions CI on every push and pull request: backend build, Checkstyle and unit tests;
+  integration tests on real PostgreSQL; frontend dependency-age check, `npm audit`, formatting,
+  lint, type check, tests and build; end-to-end browser tests; Docker build, startup, restart and
+  data-persistence check; dependency review. CodeQL security analysis and a Gradle dependency graph.
+- Testcontainers integration tests: every persistence test re-run on PostgreSQL 17, plus schema,
+  constraint, cascade, index and concurrent-tracking tests.
+- Playwright end-to-end test of the full user journey, against a fake GitHub with fixed data.
+- `Dockerfile` (multi-stage, non-root, health check), `.dockerignore`, `docker-compose.yml`.
+- Checkstyle, JaCoCo coverage report, ESLint, Prettier, Dependabot. Docs: `docs/testing.md`,
+  ADRs 012 to 014.
+
+### Changed
+- **Build:** compiler warnings now fail the build; `./gradlew build` runs Checkstyle.
+- TypeScript 7.0.2 → 6.0.3, so the code can be linted with typescript-eslint (ADR 014).
+- Frontend dependency tree re-resolved so every package is at least 7 days old; `.npmrc` no longer
+  claims npm enforces this (CI does).
+- Frontend code formatted with Prettier.
+
+### Fixed
+- An unreadable GitHub response (invalid JSON, an HTML error page) now returns a clean 502 instead
+  of an unexplained 500.
+- Tracking an already tracked repository, or a rename onto a tracked name, no longer relies on a
+  database error. On PostgreSQL such an error aborts the whole surrounding transaction.
+- Fire-and-forget promises in the track form and untrack button are now explicit.
+- `useApi` no longer sets state synchronously inside an effect (React's cascading-render warning).
+
 ### Changed
 - **Breaking (build):** the backend now builds with Gradle instead of Maven and lives in `backend/`.
   `mvn test` is now `./gradlew test` (`.\gradlew.bat test` on Windows), and the jar is
