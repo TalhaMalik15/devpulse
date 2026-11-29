@@ -39,7 +39,7 @@ export function UntrackButton({ owner, name, onUntracked }: UntrackButtonProps) 
   return (
     <div className="confirm" role="group" aria-label="Confirm untrack">
       <span>Stop tracking and delete its history?</span>
-      <button type="button" className="button-danger" onClick={confirm} disabled={busy}>
+      <button type="button" className="button-danger" onClick={() => void confirm()} disabled={busy}>
         {busy ? 'Removing…' : 'Yes, untrack'}
       </button>
       <button type="button" className="button-secondary" onClick={() => setConfirming(false)} disabled={busy}>

@@ -15,12 +15,16 @@ Run from the repository root. On Windows use `.\gradlew.bat` instead of `./gradl
 
 | Task | Command |
 |---|---|
-| Backend tests (no PostgreSQL or internet needed) | `./gradlew test` |
+| Backend unit tests (no PostgreSQL, Docker or internet needed) | `./gradlew test` |
+| Backend integration tests (real PostgreSQL; needs Docker) | `./gradlew integrationTest` |
+| Full backend check: compile (warnings fail), Checkstyle, tests, jar | `./gradlew build` → `backend/build/libs/devpulse.jar` |
 | Run the backend | `./gradlew :backend:bootRun` |
-| Build the runnable jar | `./gradlew build` → `backend/build/libs/devpulse.jar` |
 | Install frontend dependencies (exact versions from the lockfile) | `cd frontend && npm ci` |
 | Frontend dev server (proxies `/api` to :8080) | `cd frontend && npm run dev` |
-| Frontend type check, tests, build | `cd frontend && npx tsc -b && npm test && npm run build` |
+| Frontend checks | `cd frontend && npm run format:check && npm run lint && npm run typecheck && npm test && npm run build` |
+| Fix frontend formatting | `cd frontend && npm run format` |
+| End-to-end tests | see `docs/testing.md` |
+| Whole system in Docker | `docker compose up --build` |
 
 Environment variables are documented in `.env.example`. The database password and the GitHub
 token are read only from the environment.
@@ -50,9 +54,10 @@ token are read only from the environment.
   value; never put a secret or a secret's default there.
 - **Frontend:** TypeScript strict mode; render API text as text, never as HTML; only link to
   `https://github.com` URLs; anything that deletes data asks for confirmation.
-- **Dependencies:** exact versions only, each release at least 7 days old; frontend installs use
-  `npm ci` (the `.npmrc` enforces `save-exact` and `min-release-age=7`). Every new dependency is
-  justified in the pull request.
+- **Dependencies:** exact versions only, each release at least 7 days old. Add or update npm
+  packages with `npm install --before=<UTC timestamp 7 days ago> <pkg>`; CI's dependency-age check
+  rejects anything younger. Docker images and GitHub Actions are pinned too (actions by commit
+  SHA). Every new dependency is justified in the pull request.
 
 ## Testing rules
 
@@ -60,7 +65,10 @@ token are read only from the environment.
 - GitHub is faked in tests (`MockRestServiceServer`); tests never call the real GitHub.
 - Test the edge cases that matter: empty data, one item, pagination boundaries, rate limits, 404,
   renamed repositories, bots, authors reviewing their own PRs, concurrent syncs.
-- A change is not done until backend and frontend tests and the frontend build pass.
+- A change is not done until CI passes: backend build and integration tests, frontend checks,
+  end-to-end tests and the Docker build. Details in `docs/testing.md`.
+- Never weaken a check to get a build through: fix the code, or change the rule on purpose in its
+  own pull request with a reason.
 
 ## Git workflow
 

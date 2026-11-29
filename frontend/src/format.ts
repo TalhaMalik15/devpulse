@@ -1,5 +1,7 @@
 // Small display helpers, kept pure so they're trivial to test.
 
+import type { Repository } from './types'
+
 const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 })
 
 /** 235000 -> "235K" */
@@ -57,7 +59,12 @@ export function parseRepoInput(input: string): ParsedRepo {
   return { ok: true, owner, name }
 }
 
-const dateTime = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+const dateTime = new Intl.DateTimeFormat('en-US', {
+  month: 'short',
+  day: 'numeric',
+  hour: 'numeric',
+  minute: '2-digit',
+})
 const dateOnly = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' })
 
 /** "Nov 4, 6:00 PM" in the viewer's own time zone. */
@@ -94,4 +101,9 @@ export function safeGitHubUrl(url: string | null | undefined): string | undefine
   } catch {
     return undefined
   }
+}
+
+/** "owner/name", the way GitHub writes a repository's full name. */
+export function fullName(repo: Pick<Repository, 'owner' | 'name'>): string {
+  return `${repo.owner}/${repo.name}`
 }

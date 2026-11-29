@@ -284,7 +284,8 @@ class SyncServiceTest {
     @Test
     void openPullRequestWithoutReviewIsCheckedAgainLater() {
         when(pullRequests.findReviewCandidates(anyLong(), any(), anyInt()))
-                .thenReturn(List.of(candidate(1, 7, NOW.minus(Duration.ofDays(1)), null)), List.of(), List.of());
+                .thenReturn(List.of(candidate(1, 7, NOW.minus(Duration.ofDays(1)), null)))
+                .thenReturn(List.of());
         when(gitHub.fetchFirstReview(anyString(), anyString(), anyInt(), any())).thenReturn(Optional.empty());
 
         sync.syncAll();
@@ -295,8 +296,8 @@ class SyncServiceTest {
     @Test
     void closedPullRequestWithoutReviewIsNotCheckedAgain() {
         when(pullRequests.findReviewCandidates(anyLong(), any(), anyInt()))
-                .thenReturn(List.of(candidate(1, 7, NOW.minus(Duration.ofDays(3)), NOW.minus(Duration.ofDays(1)))),
-                        List.of(), List.of());
+                .thenReturn(List.of(candidate(1, 7, NOW.minus(Duration.ofDays(3)), NOW.minus(Duration.ofDays(1)))))
+                .thenReturn(List.of());
         when(gitHub.fetchFirstReview(anyString(), anyString(), anyInt(), any())).thenReturn(Optional.empty());
 
         sync.syncAll();
@@ -333,7 +334,8 @@ class SyncServiceTest {
     @Test
     void deletedPullRequestStopsBeingChecked() {
         when(pullRequests.findReviewCandidates(anyLong(), any(), anyInt()))
-                .thenReturn(List.of(candidate(1, 7, NOW.minus(Duration.ofDays(1)), null)), List.of(), List.of());
+                .thenReturn(List.of(candidate(1, 7, NOW.minus(Duration.ofDays(1)), null)))
+                .thenReturn(List.of());
         when(gitHub.fetchFirstReview(anyString(), anyString(), anyInt(), any()))
                 .thenThrow(new RepositoryNotFoundException("a", "one"));
 
@@ -347,8 +349,8 @@ class SyncServiceTest {
     void oneFailedReviewLookupDoesNotStopTheOthers() {
         when(pullRequests.findReviewCandidates(anyLong(), any(), anyInt()))
                 .thenReturn(List.of(candidate(1, 7, NOW.minus(Duration.ofDays(1)), null),
-                                candidate(2, 8, NOW.minus(Duration.ofDays(1)), null)),
-                        List.of(), List.of());
+                                candidate(2, 8, NOW.minus(Duration.ofDays(1)), null)))
+                .thenReturn(List.of());
         when(gitHub.fetchFirstReview("a", "one", 7, "author")).thenThrow(new GitHubApiException("flaky"));
         when(gitHub.fetchFirstReview("a", "one", 8, "author")).thenReturn(Optional.empty());
 

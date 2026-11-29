@@ -56,21 +56,24 @@ public class JdbcTrackedRepositoryStore implements TrackedRepositoryStore {
 
     @Override
     public boolean add(String owner, String name, Instant trackedAt) {
+        // "Insert unless it exists" in one statement, so the normal duplicate case raises no error.
+        // That matters on PostgreSQL: a failed statement aborts the whole surrounding transaction,
+        // so relying on the constraint violation would break any caller running in a transaction.
+        // The UNIQUE constraint still guards the rare race where two requests insert at once.
         try {
-            jdbc.sql("""
+            int inserted = jdbc.sql("""
                             INSERT INTO tracked_repository (owner, name, full_name_key, tracked_at)
-                            VALUES (:owner, :name, :key, :trackedAt)
+                            SELECT :owner, :name, :key, :trackedAt
+                            WHERE NOT EXISTS (SELECT 1 FROM tracked_repository WHERE full_name_key = :key)
                             """)
                     .param("owner", owner)
                     .param("name", name)
                     .param("key", RepositoryNames.key(owner, name))
                     .param("trackedAt", toDb(trackedAt))
                     .update();
-            return true;
+            return inserted > 0;
         } catch (DuplicateKeyException e) {
-            // The UNIQUE constraint caught it: already tracked. Relying on the database here
-            // (instead of "check, then insert") stays correct even if two requests race.
-            return false;
+            return false;   // lost a race with a concurrent insert of the same repository
         }
     }
 
@@ -89,6 +92,8 @@ public class JdbcTrackedRepositoryStore implements TrackedRepositoryStore {
                             UPDATE tracked_repository
                             SET owner = :owner, name = :name, full_name_key = :key
                             WHERE id = :id
+                              AND NOT EXISTS (SELECT 1 FROM tracked_repository
+                                              WHERE full_name_key = :key AND id <> :id)
                             """)
                     .param("owner", newOwner)
                     .param("name", newName)
@@ -97,7 +102,7 @@ public class JdbcTrackedRepositoryStore implements TrackedRepositoryStore {
                     .update();
             return updated > 0;
         } catch (DuplicateKeyException e) {
-            return false;   // the new name is already tracked as its own row
+            return false;   // lost a race: the new name was inserted concurrently
         }
     }
 

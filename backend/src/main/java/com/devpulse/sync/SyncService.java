@@ -81,6 +81,10 @@ public class SyncService {
      * @param maxReviewLookups   most review lookups (GitHub requests) per repository per sync
      * @param reviewLookbackDays only PRs created this recently get review lookups
      */
+    // Four of these are settings, not collaborators. Milestone 7 groups all settings into
+    // @ConfigurationProperties records, which brings this under the limit; until then the rule is
+    // suppressed here only, rather than raised for the whole code base.
+    @SuppressWarnings("checkstyle:ParameterNumber")
     public SyncService(TrackedRepositoryStore trackedStore,
                        SnapshotStore snapshots,
                        SyncRunStore syncRuns,

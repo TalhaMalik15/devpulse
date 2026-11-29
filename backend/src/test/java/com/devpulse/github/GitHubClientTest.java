@@ -212,6 +212,15 @@ class GitHubClientTest {
         assertThat(e.getCause()).isInstanceOf(ResourceAccessException.class);
     }
 
+    @Test
+    void invalidJsonBecomesGitHubApiException() {
+        server.expect(requestTo(REACT_URL)).andRespond(withSuccess("<html>Bad gateway</html>", MediaType.APPLICATION_JSON));
+
+        GitHubApiException e = assertThrows(GitHubApiException.class,
+                () -> client.fetchRepository("facebook", "react"));
+        assertThat(e.getMessage()).doesNotContain("<html>");   // nothing from the body leaks into our message
+    }
+
     // ================================================================ issues and pull requests
 
     private static final String ISSUES_PAGE_1 =
@@ -309,6 +318,23 @@ class GitHubClientTest {
 
         assertThat(result.items()).isEmpty();
         assertThat(result.truncated()).isFalse();
+    }
+
+    @Test
+    void emptyListMeansNoIssues() {
+        server.expect(requestTo(ISSUES_PAGE_1)).andRespond(withSuccess("[]", MediaType.APPLICATION_JSON));
+
+        PagedResult<Issue> result = client.fetchOpenIssues("facebook", "react");
+
+        assertThat(result.items()).isEmpty();
+        assertThat(result.truncated()).isFalse();
+    }
+
+    @Test
+    void invalidJsonInAListBecomesGitHubApiException() {
+        server.expect(requestTo(ISSUES_PAGE_1)).andRespond(withSuccess("[{\"number\": ", MediaType.APPLICATION_JSON));
+
+        assertThrows(GitHubApiException.class, () -> client.fetchOpenIssues("facebook", "react"));
     }
 
     @Test

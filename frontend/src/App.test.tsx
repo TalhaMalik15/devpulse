@@ -13,19 +13,46 @@ const vscode = repo('microsoft', 'vscode', 170000)
 
 function summaryFor(repository: string, waiting: number): RepositorySummary {
   return {
-    repository, generatedAt: '2026-11-04T12:00:00Z', openIssues: 300, staleIssues: 212, oldestOpenIssueAgeDays: 3000,
-    openPullRequests: 214, draftPullRequests: 31, pullRequestsWaitingForReview: waiting, stalePullRequests: 140,
-    oldestWaitingPullRequestAgeDays: 402, medianOpenPullRequestAgeDays: 96, staleThresholdDays: 30, truncated: true,
+    repository,
+    generatedAt: '2026-11-04T12:00:00Z',
+    openIssues: 300,
+    staleIssues: 212,
+    oldestOpenIssueAgeDays: 3000,
+    openPullRequests: 214,
+    draftPullRequests: 31,
+    pullRequestsWaitingForReview: waiting,
+    stalePullRequests: 140,
+    oldestWaitingPullRequestAgeDays: 402,
+    medianOpenPullRequestAgeDays: 96,
+    staleThresholdDays: 30,
+    truncated: true,
   }
 }
 
 function reviewsFor(repository: string): ReviewReport {
   return {
-    repository, days: 30, since: '2026-10-05T12:00:00Z', trackedSince: '2026-11-04T12:00:00Z',
-    pullRequestsOpened: 59, pullRequestsReviewed: 1, pullRequestsMerged: 8, awaitingFirstReview: 4, notYetChecked: 52,
-    averageHoursToFirstReview: 0.5, medianHoursToFirstReview: 0.5, p90HoursToFirstReview: 0.5,
+    repository,
+    days: 30,
+    since: '2026-10-05T12:00:00Z',
+    trackedSince: '2026-11-04T12:00:00Z',
+    pullRequestsOpened: 59,
+    pullRequestsReviewed: 1,
+    pullRequestsMerged: 8,
+    awaitingFirstReview: 4,
+    notYetChecked: 52,
+    averageHoursToFirstReview: 0.5,
+    medianHoursToFirstReview: 0.5,
+    p90HoursToFirstReview: 0.5,
     topFirstReviewers: [{ reviewer: 'eps1lon', firstReviews: 1 }],
-    longestWaiting: [{ number: 38107, title: 'Honor noEmit', author: 'zhoubiao188', createdAt: '2026-11-04T00:18:27Z', hoursWaiting: 23.3 }],
+    longestWaiting: [
+      {
+        number: 38107,
+        title: 'Honor noEmit',
+        author: 'zhoubiao188',
+        createdAt: '2026-11-04T00:18:27Z',
+        hoursWaiting: 23.3,
+      },
+    ],
   }
 }
 
@@ -46,7 +73,7 @@ type Routes = Record<string, () => Response | Promise<Response>>
 function mockBackend(routes: Routes) {
   return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const method = init?.method ?? 'GET'
-    const path = String(input)
+    const path = input instanceof Request ? input.url : input.toString()
     const route = routes[`${method} ${path}`] ?? (method === 'GET' ? routes[path] : undefined)
     if (!route) throw new Error(`Unexpected request: ${method} ${path}`)
     return route()
@@ -109,7 +136,10 @@ describe('App: browsing', () => {
     let releaseReact: (r: Response) => void = () => {}
     mockBackend({
       ...defaultRoutes,
-      '/api/repositories/facebook/react/summary': () => new Promise<Response>((resolve) => { releaseReact = resolve }),
+      '/api/repositories/facebook/react/summary': () =>
+        new Promise<Response>((resolve) => {
+          releaseReact = resolve
+        }),
     })
     const user = userEvent.setup()
 
@@ -117,7 +147,7 @@ describe('App: browsing', () => {
     await user.click(await screen.findByRole('button', { name: /microsoft\/vscode/ }))
     expect(await screen.findByText('77')).toBeInTheDocument()
 
-    releaseReact(json(summaryFor('facebook/react', 18)))      // the stale response finally arrives
+    releaseReact(json(summaryFor('facebook/react', 18))) // the stale response finally arrives
     await new Promise((resolve) => setTimeout(resolve, 0))
 
     expect(screen.queryByText('18')).not.toBeInTheDocument()
@@ -147,14 +177,15 @@ describe('App: browsing', () => {
 describe('App: errors', () => {
   it("shows the backend's own message when the backend answers with an error", async () => {
     mockBackend({
-      '/api/repositories': () => json({ status: 503, detail: "GitHub's rate limit has been reached. Please try again later." }, 503),
+      '/api/repositories': () =>
+        json({ status: 503, detail: "GitHub's rate limit has been reached. Please try again later." }, 503),
     })
 
     render(<App />)
 
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent("Couldn't load repositories: GitHub's rate limit has been reached.")
-    expect(alert).not.toHaveTextContent('port 8080')         // the backend is clearly running
+    expect(alert).not.toHaveTextContent('port 8080') // the backend is clearly running
   })
 
   it('asks whether the backend is running only when it really cannot be reached', async () => {
@@ -245,7 +276,7 @@ describe('App: tracking and untracking', () => {
     await screen.findByRole('heading', { name: 'facebook/react', level: 2 })
     await user.click(screen.getByRole('button', { name: 'Untrack' }))
     expect(screen.getByText('Stop tracking and delete its history?')).toBeInTheDocument()
-    expect(fetchMock.mock.calls.some((call) => call[1]?.method === 'DELETE')).toBe(false)   // nothing yet
+    expect(fetchMock.mock.calls.some((call) => call[1]?.method === 'DELETE')).toBe(false) // nothing yet
 
     await user.click(screen.getByRole('button', { name: 'Yes, untrack' }))
 

@@ -1,14 +1,10 @@
 import type { Repository } from '../types'
-import { formatCount } from '../format'
+import { formatCount, fullName } from '../format'
 
 interface RepoListProps {
   repositories: Repository[]
   selected: string | null
   onSelect: (fullName: string) => void
-}
-
-export function fullName(repo: Repository): string {
-  return `${repo.owner}/${repo.name}`
 }
 
 /** Sidebar list of tracked repositories. */

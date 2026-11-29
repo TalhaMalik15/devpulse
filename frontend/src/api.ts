@@ -41,11 +41,7 @@ async function request(path: string, method: 'GET' | 'POST' | 'DELETE', signal?:
   const response = await fetch(path, { method, headers: { Accept: 'application/json' }, signal })
   if (!response.ok) {
     const problem = await readProblem(response)
-    throw new ApiError(
-      response.status,
-      problem?.detail ?? `Request failed (HTTP ${response.status})`,
-      problem !== null,
-    )
+    throw new ApiError(response.status, problem?.detail ?? `Request failed (HTTP ${response.status})`, problem !== null)
   }
   return response
 }

@@ -7,6 +7,8 @@
 
 plugins {
     java
+    checkstyle
+    jacoco
     id("org.springframework.boot") version "3.5.16"
     id("io.spring.dependency-management") version "1.1.7"
 }
@@ -43,25 +45,68 @@ dependencies {
 
     // JUnit 5, Mockito, AssertJ and MockMvc
     testImplementation("org.springframework.boot:spring-boot-starter-test")
-    // In-memory database, so tests need no PostgreSQL (Testcontainers arrives in Milestone 6)
+    // In-memory database, so the fast unit tests need neither PostgreSQL nor Docker
     testRuntimeOnly("com.h2database:h2")
+    // Real PostgreSQL in Docker for the integration tests (version managed by Spring Boot)
+    testImplementation("org.testcontainers:postgresql")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
 tasks.withType<JavaCompile>().configureEach {
     options.encoding = "UTF-8"
-    // Warn about unchecked generics and deprecated APIs instead of hiding them.
-    options.compilerArgs.addAll(listOf("-Xlint:unchecked", "-Xlint:deprecation"))
+    // Warn about unchecked generics and deprecated APIs, and fail the build on any warning, so
+    // warnings get fixed instead of piling up unread.
+    options.compilerArgs.addAll(listOf("-Xlint:unchecked", "-Xlint:deprecation", "-Werror"))
 }
 
-tasks.test {
-    useJUnitPlatform()
+// Settings shared by both test tasks.
+tasks.withType<Test>().configureEach {
     // Silences harmless JVM warnings that Mockito triggers on Java 21, so real problems stand out.
     jvmArgs("-XX:+EnableDynamicAgentLoading", "-Xshare:off")
     testLogging {
         events("failed", "skipped")
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
     }
+}
+
+// Fast tests: H2 and fakes, no Docker. This is what `./gradlew test` and `./gradlew build` run.
+tasks.test {
+    useJUnitPlatform {
+        excludeTags("integration")
+    }
+    finalizedBy(tasks.jacocoTestReport)
+}
+
+// Integration tests: the same and extra tests against real PostgreSQL in Docker (Testcontainers).
+// Run with `./gradlew integrationTest`; needs Docker running. CI runs it on every push.
+val integrationTest by tasks.registering(Test::class) {
+    description = "Runs the integration tests against PostgreSQL in Docker."
+    group = "verification"
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    useJUnitPlatform {
+        includeTags("integration")
+    }
+    shouldRunAfter(tasks.test)
+}
+
+// Coverage report from the fast tests: backend/build/reports/jacoco/test/html/index.html
+jacoco {
+    toolVersion = "0.8.13"
+}
+
+tasks.jacocoTestReport {
+    reports {
+        xml.required = true     // for CI and coverage services
+        html.required = true    // for people
+    }
+}
+
+// Java style and bug-pattern rules: config/checkstyle/checkstyle.xml (see ADR 012).
+checkstyle {
+    toolVersion = "14.4.0"
+    configFile = rootProject.file("config/checkstyle/checkstyle.xml")
+    maxWarnings = 0
 }
 
 // The runnable jar is backend/build/libs/devpulse.jar.

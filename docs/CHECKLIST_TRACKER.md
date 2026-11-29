@@ -124,6 +124,8 @@ Bullets mapped: **940**. Milestones 1 to 4 were built before this checklist exis
 
 ## Milestone 6: Quality gates: Testcontainers, E2E, static analysis, Docker, CI
 
+**Evidence so far (2026-11-29):** unit-test bullets: the 195 passing backend tests (bots, authors, median, P90, ages, empty and null data, boundaries, exceptions, cache expiry) and 64 frontend tests; Checkstyle 14.4.0 run clean on all Java code; ESLint, Prettier and `tsc` clean; SonarCloud and SpotBugs assessed and deferred in ADR 012; dependencies reviewed (every backend and frontend dependency is used). **The integration, end-to-end, Docker and CI bullets are built but are ticked only after the first green CI run on GitHub**, because Docker and Maven Central aren't available in Claude's workspace. Still open by design: retry policies (Milestone 8), table sorting (Milestone 12), PR classification and every analytics calculation (Milestone 9), and the dead-code, duplication and abstraction review (Milestone 17).
+
 
 **Phase 10. Testing and quality assurance** (L887)
 
@@ -131,23 +133,23 @@ Bullets mapped: **940**. Milestones 1 to 4 were built before this checklist exis
 **Phase 10. Testing and quality assurance / Unit testing** (L891)
 
 - [ ] Test every major analytics calculation. `L895`
-- [ ] Test repository validation. `L896`
+- [x] Test repository validation. `L896`
 - [ ] Test PR classification. `L897`
-- [ ] Test bot exclusion. `L898`
-- [ ] Test author exclusion. `L899`
-- [ ] Test median calculations. `L900`
-- [ ] Test P90 calculations. `L901`
-- [ ] Test date calculations. `L902`
-- [ ] Test empty collections. `L903`
-- [ ] Test null values. `L904`
-- [ ] Test boundary conditions. `L905`
-- [ ] Test exception handling. `L906`
-- [ ] Test cache expiration logic. `L907`
+- [x] Test bot exclusion. `L898`
+- [x] Test author exclusion. `L899`
+- [x] Test median calculations. `L900`
+- [x] Test P90 calculations. `L901`
+- [x] Test date calculations. `L902`
+- [x] Test empty collections. `L903`
+- [x] Test null values. `L904`
+- [x] Test boundary conditions. `L905`
+- [x] Test exception handling. `L906`
+- [x] Test cache expiration logic. `L907`
 - [ ] Test retry policies. `L908`
 
 **Phase 10. Testing and quality assurance / Integration testing** (L910)
 
-- [ ] Test Spring controllers. `L912`
+- [x] Test Spring controllers. `L912`
 - [ ] Test service-to-repository interaction. `L913`
 - [ ] Test database persistence. `L914`
 - [ ] Test entity relationships. `L915`
@@ -187,16 +189,16 @@ Bullets mapped: **940**. Milestones 1 to 4 were built before this checklist exis
 
 **Phase 10. Testing and quality assurance / Frontend testing** (L952)
 
-- [ ] Component rendering tests. `L954`
-- [ ] Button interaction tests. `L955`
-- [ ] Form validation tests. `L956`
+- [x] Component rendering tests. `L954`
+- [x] Button interaction tests. `L955`
+- [x] Form validation tests. `L956`
 - [ ] Loading-state tests. `L957`
-- [ ] Error-state tests. `L958`
-- [ ] Dashboard rendering tests. `L959`
-- [ ] Chart rendering tests. `L960`
+- [x] Error-state tests. `L958`
+- [x] Dashboard rendering tests. `L959`
+- [x] Chart rendering tests. `L960`
 - [ ] Table sorting tests. `L961`
-- [ ] Repository addition tests. `L962`
-- [ ] Repository removal confirmation tests. `L963`
+- [x] Repository addition tests. `L962`
+- [x] Repository removal confirmation tests. `L963`
 
 **Phase 10. Testing and quality assurance / End-to-end testing** (L967)
 
@@ -214,22 +216,22 @@ Bullets mapped: **940**. Milestones 1 to 4 were built before this checklist exis
 
 **Phase 10. Testing and quality assurance / Code quality** (L983)
 
-- [ ] Configure Checkstyle or another Java style checker. `L985`
-- [ ] Configure ESLint. `L986`
-- [ ] Configure Prettier. `L987`
-- [ ] Run formatting checks. `L988`
-- [ ] Run static analysis. `L989`
-- [ ] Use SonarQube or SonarCloud if useful. `L990`
-- [ ] Check for unused dependencies. `L991`
-- [ ] Remove unused imports. `L992`
+- [x] Configure Checkstyle or another Java style checker. `L985`
+- [x] Configure ESLint. `L986`
+- [x] Configure Prettier. `L987`
+- [x] Run formatting checks. `L988`
+- [x] Run static analysis. `L989`
+- [x] Use SonarQube or SonarCloud if useful. `L990`
+- [x] Check for unused dependencies. `L991`
+- [x] Remove unused imports. `L992`
 - [ ] Remove dead code. `L993`
-- [ ] Avoid unnecessarily long methods. `L994`
-- [ ] Avoid massive classes. `L995`
+- [x] Avoid unnecessarily long methods. `L994`
+- [x] Avoid massive classes. `L995`
 - [ ] Avoid duplicated logic. `L996`
 - [ ] Avoid unnecessary abstractions. `L997`
-- [ ] Review naming conventions. `L998`
+- [x] Review naming conventions. `L998`
 - [ ] Document complex business logic. `L999`
-- [ ] Fix warnings rather than suppressing them indiscriminately. `L1000`
+- [x] Fix warnings rather than suppressing them indiscriminately. `L1000`
 
 **Phase 11. DevOps and CI/CD** (L1004)
 

@@ -16,6 +16,7 @@ import org.springframework.http.client.ClientHttpResponse;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 
 import java.io.IOException;
 import java.net.URI;
@@ -58,7 +59,7 @@ public class GitHubClient {
     private static final String REVIEWS_URI =
             "/repos/{owner}/{name}/pulls/{number}/reviews?per_page={perPage}";
 
-    /** Matches the next-page entry of a Link header:  <https://...&page=2>; rel="next" */
+    /** Matches the next-page entry of a Link header, e.g. {@code <https://...&page=2>; rel="next"}. */
     private static final Pattern NEXT_LINK = Pattern.compile("<([^>]+)>\\s*;\\s*rel=\"next\"");
 
     private static final ParameterizedTypeReference<List<GitHubIssueResponse>> ISSUE_LIST =
@@ -121,6 +122,8 @@ public class GitHubClient {
                     .body(GitHubRepoResponse.class);             // JSON -> Java record
         } catch (ResourceAccessException e) {
             throw new GitHubApiException("Could not reach GitHub: " + e.getMessage(), e);
+        } catch (RestClientException e) {
+            throw unreadable(e);
         }
         if (body == null) {
             throw new GitHubApiException("GitHub returned an empty response for " + owner + "/" + name);
@@ -227,7 +230,19 @@ public class GitHubClient {
                     .toEntity(type);
         } catch (ResourceAccessException e) {
             throw new GitHubApiException("Could not reach GitHub: " + e.getMessage(), e);
+        } catch (RestClientException e) {
+            throw unreadable(e);
         }
+    }
+
+    /**
+     * GitHub answered successfully, but with a body that isn't the JSON we expect (a proxy's HTML
+     * error page, a truncated response, an API change). Reported like any other GitHub failure
+     * (502 to our clients) instead of escaping as an unexplained 500.
+     */
+    private static GitHubApiException unreadable(RestClientException e) {
+        log.warn("Unreadable response from GitHub: {}", e.getMessage());
+        return new GitHubApiException("GitHub returned a response DevPulse could not read", e);
     }
 
     /**
