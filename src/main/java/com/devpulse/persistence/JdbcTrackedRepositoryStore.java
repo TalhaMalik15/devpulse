@@ -83,6 +83,25 @@ public class JdbcTrackedRepositoryStore implements TrackedRepositoryStore {
     }
 
     @Override
+    public boolean rename(long id, String newOwner, String newName) {
+        try {
+            int updated = jdbc.sql("""
+                            UPDATE tracked_repository
+                            SET owner = :owner, name = :name, full_name_key = :key
+                            WHERE id = :id
+                            """)
+                    .param("owner", newOwner)
+                    .param("name", newName)
+                    .param("key", RepositoryNames.key(newOwner, newName))
+                    .param("id", id)
+                    .update();
+            return updated > 0;
+        } catch (DuplicateKeyException e) {
+            return false;   // the new name is already tracked as its own row
+        }
+    }
+
+    @Override
     public int count() {
         return jdbc.sql("SELECT COUNT(*) FROM tracked_repository")
                 .query(Integer.class)

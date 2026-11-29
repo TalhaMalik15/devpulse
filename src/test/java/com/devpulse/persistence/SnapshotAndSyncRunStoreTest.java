@@ -71,6 +71,20 @@ class SnapshotAndSyncRunStoreTest {
     }
 
     @Test
+    void findLatestReturnsTheNewestSnapshot() {
+        snapshots.insert(reactId(), snapshotAt(NOW.minus(Duration.ofHours(2)), 1));
+        snapshots.insert(reactId(), snapshotAt(NOW, 3));
+        snapshots.insert(reactId(), snapshotAt(NOW.minus(Duration.ofHours(1)), 2));
+
+        assertThat(snapshots.findLatest(reactId())).hasValueSatisfying(s -> assertThat(s.stars()).isEqualTo(3));
+    }
+
+    @Test
+    void findLatestIsEmptyForANeverSyncedRepository() {
+        assertThat(snapshots.findLatest(reactId())).isEmpty();
+    }
+
+    @Test
     void retentionDeletesOnlyOldSnapshots() {
         snapshots.insert(reactId(), snapshotAt(NOW.minus(Duration.ofDays(400)), 1));
         snapshots.insert(reactId(), snapshotAt(NOW, 2));

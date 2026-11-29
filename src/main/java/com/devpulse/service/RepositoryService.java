@@ -1,10 +1,13 @@
 package com.devpulse.service;
 
 import com.devpulse.cache.TtlCache;
+import com.devpulse.github.GitHubApiException;
 import com.devpulse.github.GitHubCaches;
 import com.devpulse.github.GitHubClient;
 import com.devpulse.github.RepositoryNotFoundException;
 import com.devpulse.model.GitRepository;
+import com.devpulse.persistence.RepositorySnapshot;
+import com.devpulse.persistence.SnapshotStore;
 import com.devpulse.persistence.TrackedRepository;
 import com.devpulse.persistence.TrackedRepositoryStore;
 import org.slf4j.Logger;
@@ -17,6 +20,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Business logic for tracked repositories:
@@ -32,6 +36,7 @@ public class RepositoryService {
 
     private final GitHubClient gitHub;
     private final TrackedRepositoryStore trackedStore;
+    private final SnapshotStore snapshots;
     private final Clock clock;
     private final TtlCache<GitRepository> cache;
     private final int maxTracked;
@@ -47,33 +52,66 @@ public class RepositoryService {
      */
     public RepositoryService(GitHubClient gitHub,
                              TrackedRepositoryStore trackedStore,
+                             SnapshotStore snapshots,
                              Clock clock,
                              @Value("${devpulse.cache.ttl-seconds:300}") long cacheTtlSeconds,
                              @Value("${devpulse.cache.max-entries:500}") int maxCacheEntries,
                              @Value("${devpulse.tracking.max-repositories:25}") int maxTracked) {
         this.gitHub = gitHub;
         this.trackedStore = trackedStore;
+        this.snapshots = snapshots;
         this.clock = clock;
         this.cache = GitHubCaches.create(clock, Duration.ofSeconds(cacheTtlSeconds), maxCacheEntries);
         this.maxTracked = maxTracked;
     }
 
     /**
-     * All tracked repositories with live GitHub data, most stars first.
-     * A tracked repo that has since been deleted from GitHub is skipped rather than breaking the whole list.
+     * All tracked repositories, most stars first.
+     *
+     *  - Names always come from the database (the tracked list's single source of truth), so they
+     *    match what /history and /reviews expect. If GitHub renamed a repo, the sync updates the stored
+     *    name; this read-only GET never writes.
+     *  - Stats come live from GitHub. If GitHub is unavailable (e.g. rate-limited right after a restart,
+     *    when the in-memory cache is empty), stats fall back to each repo's latest stored snapshot,
+     *    so the list still loads instead of failing outright.
+     *  - A tracked repo that has since been deleted from GitHub is skipped.
      */
     public List<GitRepository> findAll() {
         List<GitRepository> result = new ArrayList<>();
+        boolean gitHubUnavailable = false;
         for (TrackedRepository tracked : trackedStore.findAll()) {
-            try {
-                result.add(findByFullName(tracked.owner(), tracked.name()));
-            } catch (RepositoryNotFoundException e) {
-                log.warn("Tracked repository {} no longer exists on GitHub; skipping it", tracked.fullName());
+            if (!gitHubUnavailable) {
+                try {
+                    GitRepository live = findByFullName(tracked.owner(), tracked.name());
+                    result.add(new GitRepository(tracked.owner(), tracked.name(), live.url(),
+                            live.stars(), live.openIssuesCount(), live.lastUpdatedAt()));
+                    continue;
+                } catch (RepositoryNotFoundException e) {
+                    log.warn("Tracked repository {} no longer exists on GitHub; skipping it", tracked.fullName());
+                    continue;
+                } catch (GitHubApiException e) {
+                    // Stop asking GitHub for the rest of this list: every further request would fail too.
+                    log.warn("GitHub unavailable ({}); listing tracked repositories from stored snapshots", e.getMessage());
+                    gitHubUnavailable = true;
+                }
             }
+            result.add(fromLatestSnapshot(tracked));
         }
         result.sort(Comparator.comparingInt(GitRepository::stars).reversed()
                 .thenComparing(GitRepository::fullName));   // tie-breaker keeps the order stable
         return result;
+    }
+
+    /** Best available data when GitHub can't be reached: the last sync's numbers, or zeros if never synced. */
+    private GitRepository fromLatestSnapshot(TrackedRepository tracked) {
+        Optional<RepositorySnapshot> latest = snapshots.findLatest(tracked.id());
+        return new GitRepository(
+                tracked.owner(),
+                tracked.name(),
+                "https://github.com/" + tracked.fullName(),
+                latest.map(RepositorySnapshot::stars).orElse(0),
+                latest.map(s -> s.openIssues() + s.openPullRequests()).orElse(0),
+                null);
     }
 
     /**
@@ -99,8 +137,11 @@ public class RepositoryService {
         String canonicalName = (repo.name() != null) ? repo.name() : name;
 
         synchronized (trackingLock) {
-            if (trackedStore.find(canonicalOwner, canonicalName).isPresent()) {
-                return repo;                                        // already tracked: nothing to do
+            // Already tracked under either the requested name or GitHub's current name (they differ
+            // after a rename, until the sync updates the stored name): nothing to do.
+            if (trackedStore.find(owner, name).isPresent()
+                    || trackedStore.find(canonicalOwner, canonicalName).isPresent()) {
+                return repo;
             }
             if (trackedStore.count() >= maxTracked) {
                 throw new TrackingLimitExceededException(maxTracked);

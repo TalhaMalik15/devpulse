@@ -24,5 +24,13 @@ public interface TrackedRepositoryStore {
     /** @return true if removed, false if it wasn't tracked */
     boolean remove(String owner, String name);
 
+    /**
+     * Change a tracked repository's name, keeping its id (so its history stays attached).
+     * Used when GitHub reports that a repository was renamed or transferred.
+     *
+     * @return true if renamed, false if the new name is already tracked as a separate entry
+     */
+    boolean rename(long id, String newOwner, String newName);
+
     int count();
 }

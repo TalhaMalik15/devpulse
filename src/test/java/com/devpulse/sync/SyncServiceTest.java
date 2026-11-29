@@ -208,6 +208,55 @@ class SyncServiceTest {
         verify(pullRequests).upsert(tracked.find("a", "one").orElseThrow().id(), pr);
     }
 
+    // ================================================================ renames
+
+    @Test
+    void renamedRepositoryKeepsItsIdAndGetsTheNewName() {
+        long id = tracked.find("a", "one").orElseThrow().id();
+        when(gitHub.fetchRepository("a", "one")).thenReturn(new GitRepository("new-owner", "one-renamed", "u", 1, 0, NOW));
+
+        SyncReport report = sync.syncAll();
+
+        assertThat(report.succeeded()).isEqualTo(3);
+        assertThat(tracked.find("a", "one")).isEmpty();
+        assertThat(tracked.find("new-owner", "one-renamed").orElseThrow().id()).isEqualTo(id);
+    }
+
+    @Test
+    void renameToAnAlreadyTrackedNameKeepsBothAndStillSyncs() {
+        when(gitHub.fetchRepository("a", "one")).thenReturn(new GitRepository("b", "two", "u", 1, 0, NOW));
+
+        SyncReport report = sync.syncAll();
+
+        assertThat(report.succeeded()).isEqualTo(3);
+        assertThat(tracked.find("a", "one")).isPresent();
+        assertThat(tracked.count()).isEqualTo(3);
+    }
+
+    @Test
+    void unusableNameFromGitHubIsIgnored() {
+        when(gitHub.fetchRepository("a", "one")).thenReturn(new GitRepository("-bad", "..", "u", 1, 0, NOW));
+
+        sync.syncAll();
+
+        assertThat(tracked.find("a", "one")).isPresent();
+    }
+
+    @Test
+    void pullRequestsClosedBeforeTheRetentionWindowAreNotStored() {
+        PullRequestActivity ancient = new PullRequestActivity(1, "Old", "a",
+                NOW.minus(Duration.ofDays(900)), NOW.minus(Duration.ofDays(400)), null, false);
+        PullRequestActivity recentlyClosed = new PullRequestActivity(2, "New", "a",
+                NOW.minus(Duration.ofDays(10)), NOW.minus(Duration.ofDays(1)), null, false);
+        when(gitHub.fetchRecentPullRequests("a", "one")).thenReturn(List.of(ancient, recentlyClosed));
+
+        sync.syncAll();
+
+        long id = tracked.find("a", "one").orElseThrow().id();
+        verify(pullRequests, never()).upsert(id, ancient);
+        verify(pullRequests).upsert(id, recentlyClosed);
+    }
+
     @Test
     void firstReviewIsRecordedWithSecondsToReview() {
         Instant created = NOW.minus(Duration.ofHours(5));

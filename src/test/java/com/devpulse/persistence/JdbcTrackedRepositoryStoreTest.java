@@ -73,4 +73,33 @@ class JdbcTrackedRepositoryStoreTest {
     void findReturnsEmptyForUnknownRepository() {
         assertThat(store.find("nobody", "nothing")).isEmpty();
     }
+
+    @Test
+    void renameKeepsTheSameIdAndChangesTheLookupKey() {
+        long id = store.find("facebook", "react").orElseThrow().id();
+
+        assertThat(store.rename(id, "react", "react")).isTrue();
+
+        assertThat(store.find("facebook", "react")).isEmpty();
+        TrackedRepository renamed = store.find("REACT", "react").orElseThrow();
+        assertThat(renamed.id()).isEqualTo(id);                 // history stays attached to this id
+        assertThat(renamed.fullName()).isEqualTo("react/react");
+        assertThat(store.count()).isEqualTo(seeded);
+    }
+
+    @Test
+    void renameOnlyChangingLetterCaseIsAllowed() {
+        long id = store.find("facebook", "react").orElseThrow().id();
+
+        assertThat(store.rename(id, "Facebook", "React")).isTrue();
+        assertThat(store.find("facebook", "react").orElseThrow().fullName()).isEqualTo("Facebook/React");
+    }
+
+    @Test
+    void renameToANameTrackedSeparatelyIsRefused() {
+        long reactId = store.find("facebook", "react").orElseThrow().id();
+
+        assertThat(store.rename(reactId, "microsoft", "vscode")).isFalse();
+        assertThat(store.find("facebook", "react")).isPresent();   // unchanged
+    }
 }

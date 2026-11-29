@@ -57,6 +57,22 @@ public final class InMemoryTrackedRepositoryStore implements TrackedRepositorySt
     }
 
     @Override
+    public synchronized boolean rename(long id, String newOwner, String newName) {
+        String newKey = RepositoryNames.key(newOwner, newName);
+        Map.Entry<String, TrackedRepository> current = rows.entrySet().stream()
+                .filter(e -> e.getValue().id() == id).findFirst().orElse(null);
+        if (current == null) {
+            return false;
+        }
+        if (!current.getKey().equals(newKey) && rows.containsKey(newKey)) {
+            return false;   // same rule as the database's UNIQUE constraint
+        }
+        rows.remove(current.getKey());
+        rows.put(newKey, new TrackedRepository(id, newOwner, newName, current.getValue().trackedAt()));
+        return true;
+    }
+
+    @Override
     public synchronized int count() {
         return rows.size();
     }

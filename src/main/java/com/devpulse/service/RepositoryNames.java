@@ -30,6 +30,16 @@ public final class RepositoryNames {
         }
     }
 
+    /** True if the pair follows GitHub's naming rules (the non-throwing form of {@link #validate}). */
+    public static boolean isValid(String owner, String name) {
+        try {
+            validate(owner, name);
+            return true;
+        } catch (InvalidRepositoryNameException e) {
+            return false;
+        }
+    }
+
     /** GitHub names are case-insensitive, so this is the normalized form used as a map key. */
     public static String key(String owner, String name) {
         return (owner + "/" + name).toLowerCase();

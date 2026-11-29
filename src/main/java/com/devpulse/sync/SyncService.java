@@ -21,6 +21,7 @@ import com.devpulse.persistence.SyncRun.SyncStatus;
 import com.devpulse.persistence.SyncRunStore;
 import com.devpulse.persistence.TrackedRepository;
 import com.devpulse.persistence.TrackedRepositoryStore;
+import com.devpulse.service.RepositoryNames;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -161,6 +162,7 @@ public class SyncService {
     /** Fetch fresh data for one repository and store a snapshot. */
     private void takeSnapshot(TrackedRepository repo, Instant now) {
         GitRepository meta = gitHub.fetchRepository(repo.owner(), repo.name());
+        followRename(repo, meta);
         PagedResult<Issue> issues = gitHub.fetchOpenIssues(repo.owner(), repo.name());
         PagedResult<PullRequest> pulls = gitHub.fetchOpenPullRequests(repo.owner(), repo.name());
         RepositorySummary s = insights.summarize(repo.fullName(), issues, pulls, now);
@@ -174,13 +176,44 @@ public class SyncService {
     }
 
     /**
+     * GitHub redirects renamed or transferred repositories (facebook/react -> react/react) and answers
+     * with the new name. Store that name, keeping the same row id, so history and review data stay
+     * attached and the names the API returns keep matching what /history and /reviews look up.
+     * The sync is the only writer of names, so page loads never race it.
+     */
+    private void followRename(TrackedRepository repo, GitRepository fromGitHub) {
+        String newOwner = fromGitHub.owner();
+        String newName = fromGitHub.name();
+        if (newOwner == null || newName == null
+                || (newOwner.equals(repo.owner()) && newName.equals(repo.name()))) {
+            return;                                                  // unchanged
+        }
+        if (!RepositoryNames.isValid(newOwner, newName)) {
+            log.warn("GitHub reported an unusable new name for {}: {}/{}; keeping the stored name",
+                    repo.fullName(), newOwner, newName);
+            return;
+        }
+        if (trackedStore.rename(repo.id(), newOwner, newName)) {
+            log.info("{} was renamed on GitHub to {}/{}; updated the stored name", repo.fullName(), newOwner, newName);
+        } else {
+            log.warn("{} was renamed on GitHub to {}/{}, which is already tracked separately; keeping both",
+                    repo.fullName(), newOwner, newName);
+        }
+    }
+
+    /**
      * Record recently updated PRs, then look up first reviews for up to maxReviewLookups of them.
      * Runs after the snapshot is saved, so a problem here never loses the snapshot.
      */
     private ReviewOutcome updateReviews(TrackedRepository repo, Instant now) {
+        // A PR closed before the retention cutoff can still appear in "recently updated" (e.g. someone
+        // commented on it). Saving it would only have retention cleanup delete it again, every hour.
+        Instant retentionCutoff = now.minus(snapshotRetention);
         try {
             for (PullRequestActivity pr : gitHub.fetchRecentPullRequests(repo.owner(), repo.name())) {
-                pullRequests.upsert(repo.id(), pr);
+                if (pr.closedAt() == null || pr.closedAt().isAfter(retentionCutoff)) {
+                    pullRequests.upsert(repo.id(), pr);
+                }
             }
         } catch (GitHubRateLimitException e) {
             return ReviewOutcome.RATE_LIMITED;

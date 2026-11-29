@@ -5,6 +5,8 @@ import com.devpulse.github.GitHubClient;
 import com.devpulse.github.GitHubRateLimitException;
 import com.devpulse.github.RepositoryNotFoundException;
 import com.devpulse.model.GitRepository;
+import com.devpulse.persistence.RepositorySnapshot;
+import com.devpulse.persistence.SnapshotStore;
 import com.devpulse.testsupport.InMemoryTrackedRepositoryStore;
 import com.devpulse.testsupport.MutableClock;
 import org.junit.jupiter.api.BeforeEach;
@@ -16,6 +18,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
@@ -44,11 +47,13 @@ class RepositoryServiceTest {
     private GitHubClient gitHub;
     private MutableClock clock;
     private InMemoryTrackedRepositoryStore store;
+    private SnapshotStore snapshots;
     private RepositoryService service;
 
     @BeforeEach
     void setUp() {
         gitHub = mock(GitHubClient.class);
+        snapshots = mock(SnapshotStore.class);     // no stored snapshots unless a test says so
         clock = new MutableClock(Instant.parse("2026-11-04T12:00:00Z"));
         service = newService(500, 25);
 
@@ -59,7 +64,7 @@ class RepositoryServiceTest {
 
     private RepositoryService newService(int maxCacheEntries, int maxTracked) {
         store = InMemoryTrackedRepositoryStore.with(STARS.keySet().toArray(String[]::new));
-        return new RepositoryService(gitHub, store, clock, TTL_SECONDS, maxCacheEntries, maxTracked);
+        return new RepositoryService(gitHub, store, snapshots, clock, TTL_SECONDS, maxCacheEntries, maxTracked);
     }
 
     private static GitRepository repo(String owner, String name) {
@@ -155,6 +160,59 @@ class RepositoryServiceTest {
                 .thenThrow(new RepositoryNotFoundException("microsoft", "vscode"));
 
         assertThat(service.findAll()).extracting(GitRepository::name).containsExactly("react", "spring-boot");
+    }
+
+    // ---------------------------------------------------------------- renames and GitHub outages
+
+    @Test
+    void listUsesStoredNamesEvenWhenGitHubReportsANewOne() {
+        // GitHub renamed facebook/react to react/react and answers with the new name.
+        when(gitHub.fetchRepository("facebook", "react"))
+                .thenReturn(new GitRepository("react", "react", "https://github.com/react/react", 252000, 0, null));
+
+        GitRepository listed = service.findAll().stream()
+                .filter(r -> r.stars() == 252000).findFirst().orElseThrow();
+
+        assertThat(listed.fullName()).isEqualTo("facebook/react");      // matches what /history expects
+        assertThat(listed.url()).isEqualTo("https://github.com/react/react");
+        assertThat(store.find("facebook", "react")).isPresent();         // a GET never renames
+    }
+
+    @Test
+    void listFallsBackToStoredSnapshotsWhenGitHubIsRateLimited() {
+        long reactId = store.find("facebook", "react").orElseThrow().id();
+        when(snapshots.findLatest(reactId)).thenReturn(Optional.of(
+                new RepositorySnapshot(clock.instant(), 250000, 300, 0, null, 200, 0, 0, 0, null, null, true)));
+        when(gitHub.fetchRepository(anyString(), anyString())).thenThrow(new GitHubRateLimitException(null));
+
+        List<GitRepository> listed = service.findAll();
+
+        assertThat(listed).hasSize(STARS.size());                       // every tracked repo still listed
+        GitRepository react = listed.get(0);
+        assertThat(react.fullName()).isEqualTo("facebook/react");
+        assertThat(react.stars()).isEqualTo(250000);
+        assertThat(react.openIssuesCount()).isEqualTo(500);              // issues + PRs, like GitHub's count
+        assertThat(listed.get(1).stars()).isZero();                      // never synced: zeros
+    }
+
+    @Test
+    void listStopsCallingGitHubAfterTheFirstFailure() {
+        when(gitHub.fetchRepository(anyString(), anyString())).thenThrow(new GitHubRateLimitException(null));
+
+        service.findAll();
+
+        verify(gitHub, times(1)).fetchRepository(anyString(), anyString());
+    }
+
+    @Test
+    void trackingTheOldNameOfARenamedRepositoryDoesNotCreateADuplicate() {
+        // facebook/react is tracked; GitHub now calls it react/react.
+        when(gitHub.fetchRepository("facebook", "react"))
+                .thenReturn(new GitRepository("react", "react", "https://github.com/react/react", 1, 0, null));
+
+        service.track("facebook", "react");
+
+        assertThat(store.count()).isEqualTo(STARS.size());
     }
 
     @Test

@@ -1,6 +1,11 @@
 # Maven build output
 target/
 
+# Frontend: installed packages and build output (package-lock.json IS committed)
+frontend/node_modules/
+frontend/dist/
+*.tsbuildinfo
+
 # IDE files
 .idea/
 *.iml
@@ -13,6 +18,7 @@ target/
 .DS_Store
 Thumbs.db
 
-# Secrets — never commit these (you'll add a GitHub token in weeks 3-4)
+# Secrets: never commit these (GitHub token, database password)
 .env
+.env.*
 *.local.properties

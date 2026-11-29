@@ -8,9 +8,11 @@ DevPulse connects to GitHub repositories and surfaces open pull requests, review
 
 ## Tech stack
 
-Java 21 · Spring Boot 3.5 · PostgreSQL 17 · Flyway · Maven · JUnit 5 · Mockito · H2 (tests)
+**Backend:** Java 21 · Spring Boot 3.5 · PostgreSQL 17 · Flyway · Maven · JUnit 5 · Mockito · H2 (tests)
 
-Planned: React + TypeScript, Docker, GitHub Actions
+**Frontend:** React 19 · TypeScript 7 · Vite 8 · Vitest + Testing Library
+
+Planned: Docker, GitHub Actions. See [ROADMAP.md](ROADMAP.md) and the verified current state in [STATE.md](STATE.md).
 
 ## Running locally
 
@@ -47,10 +49,21 @@ The server starts on http://localhost:8080. The first sync runs one minute after
 
 Other connection settings default to a local database, and can be overridden with `DEVPULSE_DB_URL` (default `jdbc:postgresql://localhost:5432/devpulse`) and `DEVPULSE_DB_USER` (default `devpulse`).
 
+### 3. Dashboard (frontend)
+
+Prerequisite: Node.js 26 LTS (`node --version`). With the backend running, in a second terminal:
+
+```bash
+cd frontend
+npm ci          # installs exactly the versions in package-lock.json
+npm run dev     # http://localhost:5173 (calls to /api are proxied to the backend on :8080)
+```
+
 ### Tests
 
 ```bash
-mvn test     # needs neither PostgreSQL nor internet: H2 stands in for the database, GitHub is faked
+mvn test                     # backend: needs neither PostgreSQL nor internet (H2 + faked GitHub)
+cd frontend && npm test      # frontend: components, API client, formatting, security checks
 ```
 
 ### Optional: GitHub token (recommended)
@@ -229,6 +242,7 @@ INDEX (repository_id, created_at)
 2. For each tracked repo it fetches **fresh** data straight from GitHub, deliberately bypassing the caches. During an outage the caches serve stale copies, and saving one under a new timestamp would quietly corrupt the history.
 3. It stores a snapshot. Then it records the 100 most recently updated PRs and looks up first reviews for up to 5 of them (configurable). The review step runs *after* the snapshot is saved, so a problem there never loses the snapshot; it's noted on the run instead.
 4. Each attempt is recorded in `sync_run`. One repo failing never stops the others.
+   - **Renames:** GitHub silently redirects renamed or transferred repositories (e.g. `facebook/react` → `react/react`). The sync notices the new name and updates the stored one, keeping the same row id so history and review data stay attached. Only the sync writes names, so page loads never race it.
 5. On a rate limit, the remaining repos are marked `SKIPPED` instead of being attempted, since every further request would fail too.
 
 ## Design
@@ -248,7 +262,7 @@ INDEX (repository_id, created_at)
 - **DTO vs. model:** `GitHubRepoResponse` mirrors GitHub's JSON. `GitRepository` is our own model. If GitHub changes a field, only one class changes.
 - **Caching:** one reusable, thread-safe `TtlCache` serves repositories, issues, and pull requests. Responses are reused for 5 minutes, so repeated requests don't spend the rate limit. Each cache is size-bounded and evicts expired, then oldest, entries.
 - **Pagination:** list endpoints follow GitHub's `Link` header, as GitHub documents, instead of building page URLs by hand. They request the oldest items first, so if the page cap is hit, the long-waiting work is what's kept.
-- **Resilience:** if GitHub is down or rate-limited, the last good copy is served instead of an error. A tracked repository that gets deleted is skipped rather than breaking the whole list. A repository with issues disabled simply has zero issues. A failure partway through pagination fails the whole request rather than returning half a list, because partial data would make the analytics silently wrong.
+- **Resilience:** if GitHub is down or rate-limited, the last good copy is served instead of an error. Right after a restart, when the in-memory cache is empty, the repository list falls back to each repository's latest stored snapshot rather than failing. A tracked repository that gets deleted is skipped rather than breaking the whole list. A repository with issues disabled simply has zero issues. A failure partway through pagination fails the whole request rather than returning half a list, because partial data would make the analytics silently wrong.
 - **Testability:** time comes from an injected `Clock`, so cache-expiry tests run instantly. GitHub is replaced by `MockRestServiceServer` and Mockito, so tests never touch the network.
 
 ## Security
@@ -260,6 +274,9 @@ INDEX (repository_id, created_at)
 - **No information leakage:** stack traces and internal error messages never appear in responses. Upstream failures are logged server-side and returned to clients as a generic message.
 - **Resource limits:** connect and read timeouts (5 s / 10 s) stop a slow GitHub from tying up the server. Caps on pages per list, cached entries, and tracked repositories bound memory use and GitHub request volume.
 - **Local-only by default:** in development the server binds to `127.0.0.1`, so other devices on the same network can't reach it.
+
+- **Frontend:** React renders API data as text (no raw HTML anywhere), and links are rendered only if they're `https://github.com/...`, so a malicious `javascript:` URL can't run. Switching repositories aborts in-flight requests, so a slow, outdated response can never overwrite a newer one. In development, Vite proxies `/api` to the backend, so the backend needs no CORS policy (and none is left open by accident).
+- **Dependencies:** exact versions are pinned and locked in `package-lock.json`, every version was published at least 7 days before it was added, and `frontend/.npmrc` sets `min-release-age=7` so npm itself refuses brand-new releases, the usual window for malicious packages.
 
 **Known limitations:**
 - DevPulse doesn't yet rate-limit its *own* API or require authentication (anyone who can reach it could trigger syncs, for example), so it isn't ready to be exposed publicly. Both are planned before deployment (Milestone 6).
@@ -319,6 +336,6 @@ src/main/resources/db/migration/   Flyway SQL migrations (never edited once appl
 - [x] **Milestone 3:** PostgreSQL
   - [x] Persistent tracking, Flyway migrations, hourly sync with audit log, history endpoint, retention
   - [x] Review turnaround (time to first review: median, p90, top reviewers, longest waiting) with SQL aggregation
-- [ ] **Milestone 4:** React dashboard
+- [ ] **Milestone 4:** React dashboard (steps 1–2 done: repo list, open-work and review-turnaround cards, backlog history chart, track/untrack)
 - [ ] **Milestone 5:** Docker, CI with GitHub Actions, integration tests
 - [ ] **Milestone 6:** Deploy (with API authentication and rate limiting) and benchmark
