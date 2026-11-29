@@ -33,7 +33,11 @@ token are read only from the environment.
 
 - Controllers are thin: validate, call a service, return a DevPulse record. **No SQL and no GitHub
   calls in controllers.**
-- Only the `github` package talks to GitHub. Only `persistence` contains SQL.
+- Only the `github` package talks to GitHub. Only `persistence` contains SQL and JPA code. Entity
+  tables with a life cycle (`tracked_repository`, `review`) use JPA; analytics, logs and bulk
+  upserts use plain SQL through `JdbcClient` (ADR 007). Entities never leave `persistence`: the
+  rest of the app works with immutable records.
+- Network calls never run inside a database transaction; related writes do (see `RepositorySyncer`).
 - GitHub's response types never appear in API responses; map them to DevPulse records.
 - Analytics calculations are pure functions of their inputs and the injected `Clock`, so they are
   testable without the network or the real time.
@@ -50,8 +54,10 @@ token are read only from the environment.
   Details. Never put exception messages from libraries or stack traces in responses.
 - **Database:** every schema change is a new Flyway migration `V<n>__description.sql`. **Never
   edit a migration that has been applied anywhere.** Hibernate never generates schema.
-- **Configuration:** add settings to `application.properties` with a comment explaining the
-  value; never put a secret or a secret's default there.
+- **Configuration:** every setting belongs to a `@ConfigurationProperties` record in
+  `com.devpulse.config` with a default and Bean Validation constraints, and is documented in
+  `application.properties`. Profile differences go in `application-dev.properties` /
+  `application-prod.properties`. Never put a secret or a secret's default in any of them (ADR 015).
 - **Frontend:** TypeScript strict mode; render API text as text, never as HTML; only link to
   `https://github.com` URLs; anything that deletes data asks for confirmation.
 - **Dependencies:** exact versions only, each release at least 7 days old. Add or update npm

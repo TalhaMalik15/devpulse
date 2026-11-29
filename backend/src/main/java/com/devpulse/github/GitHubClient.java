@@ -1,13 +1,14 @@
 package com.devpulse.github;
 
+import com.devpulse.config.GitHubProperties;
 import com.devpulse.model.FirstReview;
 import com.devpulse.model.GitRepository;
 import com.devpulse.model.Issue;
 import com.devpulse.model.PullRequest;
 import com.devpulse.model.PullRequestActivity;
+import com.devpulse.model.ReviewActivity;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatusCode;
@@ -20,9 +21,9 @@ import org.springframework.web.client.RestClientException;
 
 import java.io.IOException;
 import java.net.URI;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -72,23 +73,24 @@ public class GitHubClient {
     private final RestClient restClient;
     private final URI baseUri;
     private final int maxPages;
+    private final Clock clock;
 
     /**
      * @param builder  Spring's pre-configured HTTP client builder (knows JSON, has our timeouts)
-     * @param baseUrl  from application.properties: github.api-base-url
-     * @param token    optional personal access token; raises the rate limit from 60 to 5,000 requests/hour.
-     *                 It is only ever sent to baseUrl and is never logged.
-     * @param maxPages most pages fetched per list (each page = up to 100 items = 1 request)
+     * @param settings the github.* settings: API address, optional token, page limit. The token
+     *                 raises the rate limit from 60 to 5,000 requests/hour; it is only ever sent to
+     *                 the API address and is never logged.
+     * @param clock    for turning a Retry-After delay into a time
      */
-    public GitHubClient(RestClient.Builder builder,
-                        @Value("${github.api-base-url}") String baseUrl,
-                        @Value("${github.token:}") String token,
-                        @Value("${github.max-pages:3}") int maxPages) {
-        if (maxPages < 1) {
+    public GitHubClient(RestClient.Builder builder, GitHubProperties settings, Clock clock) {
+        if (settings.maxPages() < 1) {
             throw new IllegalArgumentException("github.max-pages must be at least 1");
         }
+        String baseUrl = settings.apiBaseUrl();
+        String token = settings.token();
         this.baseUri = URI.create(baseUrl);
-        this.maxPages = maxPages;
+        this.maxPages = settings.maxPages();
+        this.clock = clock;
 
         builder.baseUrl(baseUrl)
                 .defaultHeader(HttpHeaders.ACCEPT, "application/vnd.github+json")
@@ -173,22 +175,33 @@ public class GitHubClient {
     }
 
     /**
+     * Every submitted review of a pull request, oldest first, in DevPulse's own shape. Pending reviews,
+     * reviews without an id and states this version doesn't know are left out.
+     * Reads the first 100 reviews (one request); pagination of reviews arrives in Milestone 8.
+     *
+     * @param author the pull request's author, to flag reviews they wrote on their own PR
+     * @throws RepositoryNotFoundException if the repository or the pull request no longer exists
+     */
+    public List<ReviewActivity> fetchReviews(String owner, String name, int number, String author) {
+        List<GitHubReviewResponse> body = send(restClient.get().uri(REVIEWS_URI, owner, name, number, PER_PAGE),
+                owner, name, REVIEW_LIST).getBody();
+        if (body == null) {
+            return List.of();
+        }
+        return body.stream()
+                .filter(Objects::nonNull)
+                .map(review -> review.toActivity(author))
+                .flatMap(Optional::stream)
+                .toList();
+    }
+
+    /**
      * The earliest submitted review by a human other than {@code author}, or empty if there's none yet.
-     * Reads the first 100 reviews (one request); the first real review is virtually always among them.
      *
      * @throws RepositoryNotFoundException if the repository or the pull request no longer exists
      */
     public Optional<FirstReview> fetchFirstReview(String owner, String name, int number, String author) {
-        List<GitHubReviewResponse> body = send(restClient.get().uri(REVIEWS_URI, owner, name, number, PER_PAGE),
-                owner, name, REVIEW_LIST).getBody();
-        if (body == null) {
-            return Optional.empty();
-        }
-        return body.stream()
-                .filter(Objects::nonNull)
-                .filter(review -> review.isHumanReviewNotBy(author))
-                .min(Comparator.comparing(GitHubReviewResponse::submittedAt))
-                .map(review -> new FirstReview(review.user().login(), review.submittedAt()));
+        return ReviewActivity.firstHumanReview(fetchReviews(owner, name, number, author));
     }
 
     // ================================================================ pagination
@@ -340,9 +353,9 @@ public class GitHubClient {
     }
 
     /** retry-after is a number of seconds to wait. Returns null if malformed. */
-    private static Instant parseRetryAfter(String header) {
+    private Instant parseRetryAfter(String header) {
         try {
-            return Instant.now().plusSeconds(Long.parseLong(header.trim()));
+            return clock.instant().plusSeconds(Long.parseLong(header.trim()));
         } catch (NumberFormatException e) {
             return null;
         }

@@ -5,11 +5,13 @@ import com.devpulse.model.PullRequestActivity;
 import com.devpulse.persistence.PullRequestStore.ReviewAggregates;
 import com.devpulse.persistence.PullRequestStore.ReviewCandidate;
 import com.devpulse.persistence.PullRequestStore.ReviewerCount;
+import com.devpulse.testsupport.TrackedRows;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.jdbc.JdbcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.simple.JdbcClient;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -20,7 +22,7 @@ import static org.assertj.core.api.Assertions.within;
 
 /** The review-turnaround SQL, including the aggregate queries, on a real in-memory database. */
 @JdbcTest
-@Import({JdbcTrackedRepositoryStore.class, PullRequestStore.class})
+@Import(PullRequestStore.class)
 class PullRequestStoreTest {
 
     private static final Instant NOW = Instant.parse("2026-11-04T12:00:00Z");
@@ -28,7 +30,7 @@ class PullRequestStoreTest {
     private static final Instant LOOKBACK = NOW.minus(Duration.ofDays(90));
 
     @Autowired
-    private JdbcTrackedRepositoryStore tracked;
+    private JdbcClient jdbc;
     @Autowired
     private PullRequestStore store;
 
@@ -36,7 +38,7 @@ class PullRequestStoreTest {
 
     @BeforeEach
     void setUp() {
-        repo = tracked.find("facebook", "react").orElseThrow().id();
+        repo = TrackedRows.idOf(jdbc, "facebook/react");
     }
 
     private static Instant daysAgo(long days) {
@@ -200,7 +202,7 @@ class PullRequestStoreTest {
     @Test
     void untrackingDeletesThePullRequests() {
         open(1, daysAgo(1));
-        tracked.remove("facebook", "react");
+        TrackedRows.delete(jdbc, "facebook/react");
 
         assertThat(store.aggregates(repo, WINDOW).opened()).isZero();
     }
@@ -212,5 +214,41 @@ class PullRequestStoreTest {
 
         assertThat(store.deleteClosedBefore(daysAgo(365))).isEqualTo(1);
         assertThat(store.aggregates(repo, Instant.EPOCH).opened()).isEqualTo(1);
+    }
+
+    // ---------------------------------------------------------------- state and GitHub details (V4)
+
+    private String column(String column, int number) {
+        // Column names come only from the literals in these tests, never from input.
+        return jdbc.sql("SELECT " + column + " FROM pull_request WHERE repository_id = :repo AND pr_number = :number")
+                .param("repo", repo).param("number", number).query(String.class).single();
+    }
+
+    @Test
+    void upsertStoresStateAndGitHubDetails() {
+        Instant created = daysAgo(3);
+        store.upsert(repo, new PullRequestActivity(50, "Merged", "alice", created, daysAgo(1), daysAgo(1), false,
+                777L, "https://github.com/facebook/react/pull/50", daysAgo(1)), NOW);
+        store.upsert(repo, new PullRequestActivity(51, "Closed", "alice", created, daysAgo(1), null, false));
+        store.upsert(repo, new PullRequestActivity(52, "Open", "alice", created, null, null, false));
+
+        assertThat(column("state", 50)).isEqualTo("MERGED");
+        assertThat(column("state", 51)).isEqualTo("CLOSED");
+        assertThat(column("state", 52)).isEqualTo("OPEN");
+        assertThat(column("github_id", 50)).isEqualTo("777");
+        assertThat(column("html_url", 50)).isEqualTo("https://github.com/facebook/react/pull/50");
+    }
+
+    @Test
+    void reopeningUpdatesTheStateAndMissingDetailsNeverEraseStoredOnes() {
+        Instant created = daysAgo(3);
+        store.upsert(repo, new PullRequestActivity(60, "PR", "alice", created, daysAgo(1), null, false,
+                888L, "https://github.com/facebook/react/pull/60", daysAgo(1)), NOW);
+
+        store.upsert(repo, new PullRequestActivity(60, "PR", "alice", created, null, null, false));   // reopened
+
+        assertThat(column("state", 60)).isEqualTo("OPEN");
+        assertThat(column("github_id", 60)).isEqualTo("888");
+        assertThat(column("html_url", 60)).isEqualTo("https://github.com/facebook/react/pull/60");
     }
 }

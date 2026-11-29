@@ -12,6 +12,7 @@ import java.util.Objects;
 /** DTO for one element of GET /repos/{owner}/{name}/pulls. */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record GitHubPullResponse(
+        Long id,
         int number,
         String title,
         User user,
@@ -43,6 +44,6 @@ public record GitHubPullResponse(
 
     public PullRequestActivity toActivity() {
         return new PullRequestActivity(number, title, (user != null) ? user.login() : null,
-                createdAt, closedAt, mergedAt, draft);
+                createdAt, closedAt, mergedAt, draft, id, htmlUrl, updatedAt);
     }
 }

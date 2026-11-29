@@ -14,10 +14,10 @@ short version. A milestone is done when every bullet mapped to it is ticked with
 
 ## Remaining (checklist order, with quality gates moved early)
 
-- [ ] **Milestone 6: Quality gates** (built; finishing after the first green CI run). Testcontainers (real PostgreSQL in tests), Playwright end-to-end
+- [x] **Milestone 6: Quality gates** (PR #2, all CI checks green). Testcontainers (real PostgreSQL in tests), Playwright end-to-end
   tests, Checkstyle + SpotBugs + JaCoCo, ESLint + Prettier, dependency scanning, Dockerfile,
   docker-compose, GitHub Actions CI. Moved before the feature work so CI checks everything after it.
-- [ ] **Milestone 7: Backend architecture and database.** JPA/Hibernate for entities next to plain SQL for
+- [ ] **Milestone 7: Backend architecture and database** (built and green in CI; awaiting your pull request). JPA/Hibernate for entities next to plain SQL for
   analytics, GitHub numeric ids as identity, reviews table, extra columns, ID-based endpoints,
   `@ConfigurationProperties`, Bean Validation, profiles, transactions, optimistic locking.
 - [ ] **Milestone 8: GitHub integration hardening.** Retries with exponential backoff and jitter,

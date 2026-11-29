@@ -19,6 +19,9 @@ import java.time.Instant;
  * @param stars           number of stars
  * @param openIssuesCount open issues + open pull requests (GitHub counts both)
  * @param lastUpdatedAt   when code was last pushed; null if unknown
+ * @param githubId        GitHub's permanent numeric id; it survives renames and transfers. Null if unknown
+ * @param defaultBranch   e.g. "main"; null if unknown
+ * @param visibility      "public" (DevPulse only reads public repositories); null if unknown
  */
 public record GitRepository(
         String owner,
@@ -26,7 +29,15 @@ public record GitRepository(
         String url,
         int stars,
         int openIssuesCount,
-        Instant lastUpdatedAt) {
+        Instant lastUpdatedAt,
+        Long githubId,
+        String defaultBranch,
+        String visibility) {
+
+    /** For places that only know the basic details (e.g. the fallback built from a stored snapshot). */
+    public GitRepository(String owner, String name, String url, int stars, int openIssuesCount, Instant lastUpdatedAt) {
+        this(owner, name, url, stars, openIssuesCount, lastUpdatedAt, null, null, null);
+    }
 
     /** The "owner/name" form GitHub uses everywhere, e.g. "spring-projects/spring-boot". */
     public String fullName() {

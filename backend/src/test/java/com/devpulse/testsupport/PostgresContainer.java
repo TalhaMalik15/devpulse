@@ -38,6 +38,20 @@ public final class PostgresContainer {
         registry.add("spring.datasource.password", POSTGRES::getPassword);
     }
 
+    /** Connection details, for tests that talk to the database without Spring (e.g. migration tests). */
+    public static String jdbcUrl() {
+        start();
+        return POSTGRES.getJdbcUrl();
+    }
+
+    public static String username() {
+        return POSTGRES.getUsername();
+    }
+
+    public static String password() {
+        return POSTGRES.getPassword();
+    }
+
     private static synchronized void start() {
         if (!POSTGRES.isRunning()) {
             POSTGRES.start();

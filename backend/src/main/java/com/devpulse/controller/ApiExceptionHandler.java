@@ -10,12 +10,19 @@ import com.devpulse.service.TrackingLimitExceededException;
 import com.devpulse.sync.SyncInProgressException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.MessageSourceResolvable;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
+
+import java.util.Objects;
+import java.util.stream.Collectors;
 
 /**
  * Turns exceptions thrown anywhere in a request into clean HTTP error responses.
@@ -31,6 +38,8 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
  * When several handlers match, Spring picks the most specific exception type, so
  * RepositoryNotFoundException goes to handleNotFound, not to handleGitHubError.
  */
+// Before Spring Boot's generic Problem Details handler, so our specific messages win.
+@Order(Ordered.HIGHEST_PRECEDENCE)
 @RestControllerAdvice
 public class ApiExceptionHandler {
 
@@ -58,6 +67,20 @@ public class ApiExceptionHandler {
     @ExceptionHandler(InvalidParameterException.class)
     public ResponseEntity<ProblemDetail> handleInvalidParameter(InvalidParameterException e) {
         return respond(HttpStatus.BAD_REQUEST, e.getMessage());
+    }
+
+    /**
+     * A request parameter broke a Bean Validation constraint (e.g. @Min on ?limit=) -> 400 Bad Request,
+     * with the constraint's own message, such as "limit must be between 1 and 200".
+     */
+    @ExceptionHandler(HandlerMethodValidationException.class)
+    public ResponseEntity<ProblemDetail> handleValidation(HandlerMethodValidationException e) {
+        String detail = e.getAllErrors().stream()
+                .map(MessageSourceResolvable::getDefaultMessage)
+                .filter(Objects::nonNull)
+                .distinct()
+                .collect(Collectors.joining("; "));
+        return respond(HttpStatus.BAD_REQUEST, detail.isEmpty() ? "Invalid request parameter" : detail);
     }
 
     /** History was requested for a repository that isn't tracked -> 404 Not Found. */

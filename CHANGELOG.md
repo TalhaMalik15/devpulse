@@ -7,6 +7,30 @@ versions may contain breaking changes; each one is marked **Breaking**.
 
 ## [Unreleased]
 
+### Added (Milestone 7: backend architecture and database)
+- Migration V4: GitHub ids on repositories and pull requests, a `review` table holding every
+  submitted review, review metrics and a one-per-hour rule on snapshots, and duration, volumes,
+  error category, retry count and a repository link in the sync log.
+- Spring Data JPA with Hibernate for `tracked_repository` (optimistic locking) and `review`; plain
+  SQL stays for analytics and logs (ADR 007).
+- Typed, validated settings (`@ConfigurationProperties` records) and `dev`/`prod` profiles (ADR 015).
+- Bean Validation on request parameters (`?limit=`, `?days=`), with the constraint's message in the 400.
+- The sync detects a repository recreated under the same name (`IDENTITY_CHANGED`) and records each
+  repository's last successful sync time and last status.
+- Docs: query plans measured with `EXPLAIN ANALYZE`, transaction boundaries, isolation level,
+  deletion behaviour and normalisation choices.
+
+### Changed (Milestone 7)
+- **Sync log JSON** (`/api/sync/runs`) and repository JSON have new fields (additive).
+- A second sync within the same hour replaces that hour's snapshot instead of adding another. V4
+  removes existing same-hour duplicates once, keeping the latest of each hour.
+- The sync is split into `SyncService` (all repositories) and `RepositorySyncer` (one repository,
+  in four steps with explicit transaction boundaries). A database error on one repository is now
+  recorded (`DATABASE_ERROR`) and the others still sync.
+- The Docker image runs with the `prod` profile.
+- `HealthController` and the GitHub client use the injected clock instead of `Instant.now()`.
+
+
 ### Added (Milestone 6: quality gates)
 - GitHub Actions CI on every push and pull request: backend build, Checkstyle and unit tests;
   integration tests on real PostgreSQL; frontend dependency-age check, `npm audit`, formatting,

@@ -2,6 +2,7 @@ package com.devpulse.controller;
 
 import com.devpulse.reviews.ReviewAnalyticsService;
 import com.devpulse.reviews.ReviewReport;
+import jakarta.validation.constraints.Min;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -25,7 +26,7 @@ public class ReviewController {
     @GetMapping("/api/repositories/{owner}/{name}/reviews")
     public ReviewReport reviews(@PathVariable String owner,
                                 @PathVariable String name,
-                                @RequestParam(defaultValue = "30") int days) {
+                                @RequestParam(defaultValue = "30") @Min(value = 1, message = "days must be at least 1") int days) {
         return reviews.report(owner, name, days);
     }
 }

@@ -1,5 +1,6 @@
 package com.devpulse.reviews;
 
+import com.devpulse.config.HistoryProperties;
 import com.devpulse.persistence.PullRequestStore;
 import com.devpulse.persistence.PullRequestStore.ReviewAggregates;
 import com.devpulse.persistence.PullRequestStore.ReviewerCount;
@@ -37,7 +38,7 @@ class ReviewAnalyticsServiceTest {
     void setUp() {
         tracked = InMemoryTrackedRepositoryStore.with("facebook/react");
         pullRequests = mock(PullRequestStore.class);
-        service = new ReviewAnalyticsService(tracked, pullRequests, new MutableClock(NOW), 90);
+        service = new ReviewAnalyticsService(tracked, pullRequests, new MutableClock(NOW), new HistoryProperties(365, 90));
         when(pullRequests.aggregates(anyLong(), eq(NOW.minus(Duration.ofDays(30)))))
                 .thenReturn(new ReviewAggregates(10, 7, 6, 2, 1, 5400.0, 3600.0, 36000.0));
     }

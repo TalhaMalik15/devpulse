@@ -13,15 +13,17 @@ implemented in that milestone; until then the current behaviour is described nex
   can be. The author's own review submissions are excluded because replying on your own PR isn't
   reviewing it.
 - **Dismissed reviews.** A dismissed review still happened: a human looked at the code at that
-  moment. It **counts** as a first human review, at its original submission time. (Today the code
-  already behaves this way; Milestone 9 adds a test that pins it.)
+  moment. It **counts** as a first human review, at its original submission time (tested in
+  `GitHubClientTest.allSubmittedReviewsAreReturnedWithWhoWroteThem`). Every submitted review is
+  stored in the review table, with flags for bot and author reviews, so these rules are computed
+  from DevPulse's own data.
 - **Bot.** A reviewer whose GitHub account `type` is `Bot`, or whose login ends in `[bot]`
   (GitHub's naming for app accounts such as `dependabot[bot]`). Bots are excluded because an
   instant automated review would make every team look instantly responsive. **(Milestone 9)** adds
   a configurable list for bot-like human-type accounts (for example `*-ci` service users).
 - **First human review time.** The earliest `submitted_at` among a PR's human reviews. Several
   reviewers, several reviews by one reviewer, or identical timestamps all resolve the same way:
-  the earliest instant wins. For identical timestamps, the alphabetically first login is recorded as the first reviewer, so results are stable across syncs **(tie-break: Milestone 9)**.
+  the earliest instant wins. For identical timestamps, the alphabetically first login is recorded as the first reviewer, so results are stable across syncs.
 - **Ready PR.** An open PR that is not a draft. Drafts are excluded from review metrics because
   their authors have said they aren't ready to be reviewed.
 
@@ -94,24 +96,35 @@ never mixed in one statistic.
   measured, and it was zero". The UI shows "—" with an explanation for null.
 - **Truncation.** Lists of open issues and PRs stop after 3 pages of 100. When that happens the
   response says `truncated: true` and the UI says the numbers are lower bounds.
+- **Snapshots** are hourly: at most one per repository per hour, and a second sync in the same
+  hour replaces it. Each snapshot also records the review metrics at that time (awaiting first
+  review, median and P90 latency over the previous 30 days, oldest pending age) and whether they
+  could be brought up to date (`syncSucceeded`).
 - **Stale data display.** Every response that comes from stored data carries the time it was
-  captured. When GitHub can't be reached, the repository list falls back to the latest stored
+  captured. Each tracked repository stores when a sync of it last *succeeded* and how the latest
+  attempt went; a failed attempt never moves the success time, so freshness can't look better than
+  it is. When GitHub can't be reached, the repository list falls back to the latest stored
   snapshot. **(Milestone 10/12)** adds an explicit freshness state per repository: *fresh* (synced in
   the last 2 hours), *stale* (older), or *never synced*, shown as a badge.
 - **GitHub unavailable.** Live endpoints return `502` (GitHub error) or `503` (rate limited, with a
   `resetAt` time; a standard `Retry-After` header is added in Milestone 8) as Problem Details; stored-data endpoints keep working. The repository list
   degrades to snapshots and stops calling GitHub for the rest of that request.
 - **Sync failure.** Each repository is synced independently, so one failure never stops the rest.
-  Every attempt is logged in `sync_run` with `SUCCEEDED`, `FAILED` or `SKIPPED` and a reason. A
+  Every attempt is logged in `sync_run` with `SUCCEEDED`, `FAILED` or `SKIPPED`, a reason, an error
+  category (`RATE_LIMITED`, `NOT_FOUND`, `IDENTITY_CHANGED`, `GITHUB_ERROR`, `DATABASE_ERROR`), its
+  duration and how many pull requests and reviews it processed. Each step of a repository's sync is
+  its own transaction, so a failure never leaves half-written analytics. A
   rate limit marks the remaining repositories `SKIPPED` instead of hammering GitHub. The next
   hourly run retries automatically; **(Milestone 8)** adds in-run retries with exponential backoff
   and jitter for temporary errors.
 - **Renamed repositories.** GitHub redirects old names, and the sync follows the redirect by
-  updating the stored name while keeping the same row, so history stays attached. **(Milestone 7)**
-  makes the GitHub numeric repository id the identity, so even a delete-and-recreate under the same
-  name is detected as a different repository.
+  updating the stored name while keeping the same row, so history stays attached. The GitHub numeric
+  repository id is stored and checked on every sync, so a repository deleted and recreated under the
+  same name is detected as a different repository (`IDENTITY_CHANGED` in the sync log) and is not
+  mixed into the old one's history.
 - **Deleted repositories.** A repository that returns 404 is **not** deleted automatically: the
-  sync records `FAILED: Repository not found on GitHub` and its history is kept, because a 404 can
-  also mean a temporary permission change. The user decides whether to untrack it.
+  sync records `FAILED` with category `NOT_FOUND` and its history is kept, because a 404 can also
+  mean a temporary permission change. The user decides whether to untrack it; what untracking
+  deletes is listed in `docs/architecture/database-design.md`.
 - **Retention.** Snapshots 365 days; sync log 30 days; PRs closed before the retention window are
   never stored.

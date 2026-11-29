@@ -44,7 +44,7 @@ class PostgresSchemaTest {
                         """)
                 .query(String.class).list();
 
-        assertThat(versions).containsExactly("1", "2", "3");
+        assertThat(versions).containsExactly("1", "2", "3", "4");
     }
 
     @Test
@@ -58,7 +58,12 @@ class PostgresSchemaTest {
         assertThat(constraints).contains(
                 "uq_tracked_repository_key", "uq_pull_request",
                 "fk_snapshot_repository", "fk_pull_request_repository",
-                "ck_sync_run_status", "ck_pull_request_seconds");
+                "ck_sync_run_status", "ck_pull_request_seconds",
+                // V4
+                "uq_tracked_repository_github_id", "uq_pull_request_github_id", "uq_review_github_id",
+                "fk_review_pull_request", "fk_sync_run_repository", "uq_snapshot_repository_hour",
+                "ck_pull_request_state", "ck_review_state", "ck_sync_run_error_category",
+                "ck_tracked_repository_sync_status");
     }
 
     @Test
@@ -68,7 +73,8 @@ class PostgresSchemaTest {
 
         assertThat(indexes).contains(
                 "idx_snapshot_repository_time", "idx_snapshot_captured_at",
-                "idx_sync_run_started_at", "idx_pull_request_repository_created");
+                "idx_sync_run_started_at", "idx_pull_request_repository_created",
+                "idx_review_pull_request_submitted", "idx_sync_run_repository_started");
     }
 
     @Test
@@ -93,8 +99,8 @@ class PostgresSchemaTest {
         jdbc.sql("""
                         INSERT INTO repository_snapshot (repository_id, captured_at, stars, open_issues, stale_issues,
                             open_pull_requests, draft_pull_requests, pull_requests_waiting_for_review,
-                            stale_pull_requests, truncated)
-                        VALUES (:id, now(), 1, 0, 0, 0, 0, 0, 0, false)
+                            stale_pull_requests, truncated, snapshot_hour)
+                        VALUES (:id, now(), 1, 0, 0, 0, 0, 0, 0, false, 1)
                         """)
                 .param("id", id).update();
         jdbc.sql("""

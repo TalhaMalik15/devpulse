@@ -41,7 +41,8 @@ USER 10001:10001
 
 # Inside a container the app must listen on all interfaces; the host decides what's exposed
 # (docker-compose.yml publishes it on 127.0.0.1 only). Use at most 75% of the container's memory.
-ENV SERVER_ADDRESS=0.0.0.0 \
+ENV SPRING_PROFILES_ACTIVE=prod \
+    SERVER_ADDRESS=0.0.0.0 \
     JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError"
 EXPOSE 8080
 

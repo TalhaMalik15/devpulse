@@ -124,7 +124,7 @@ Bullets mapped: **940**. Milestones 1 to 4 were built before this checklist exis
 
 ## Milestone 6: Quality gates: Testcontainers, E2E, static analysis, Docker, CI
 
-**Evidence so far (2026-11-29):** unit-test bullets: the 195 passing backend tests (bots, authors, median, P90, ages, empty and null data, boundaries, exceptions, cache expiry) and 64 frontend tests; Checkstyle 14.4.0 run clean on all Java code; ESLint, Prettier and `tsc` clean; SonarCloud and SpotBugs assessed and deferred in ADR 012; dependencies reviewed (every backend and frontend dependency is used). **The integration, end-to-end, Docker and CI bullets are built but are ticked only after the first green CI run on GitHub**, because Docker and Maven Central aren't available in Claude's workspace. Still open by design: retry policies (Milestone 8), table sorting (Milestone 12), PR classification and every analytics calculation (Milestone 9), and the dead-code, duplication and abstraction review (Milestone 17).
+**Evidence so far (2026-11-29):** unit-test bullets: the 195 passing backend tests (bots, authors, median, P90, ages, empty and null data, boundaries, exceptions, cache expiry) and 64 frontend tests; Checkstyle 14.4.0 run clean on all Java code; ESLint, Prettier and `tsc` clean; SonarCloud and SpotBugs assessed and deferred in ADR 012; dependencies reviewed (every backend and frontend dependency is used). **First CI run on PR #2 (2026-11-29): all 8 checks green** (backend + integration tests on PostgreSQL 17, frontend, end-to-end, Docker build/startup/restart/persistence, dependency review, CodeQL for Java and TypeScript, code scanning), so the integration, end-to-end, Docker and CI bullets are ticked. Branch protection: ruleset "protect main" active on `main` (pull request required, 6 required CI checks, force pushes blocked, no bypass), 2026-11-29. Still open by design: retry policies (Milestone 8), table sorting (Milestone 12), PR classification and every analytics calculation (Milestone 9), and the dead-code, duplication and abstraction review (Milestone 17).
 
 
 **Phase 10. Testing and quality assurance** (L887)
@@ -151,40 +151,40 @@ Bullets mapped: **940**. Milestones 1 to 4 were built before this checklist exis
 
 - [x] Test Spring controllers. `L912`
 - [ ] Test service-to-repository interaction. `L913`
-- [ ] Test database persistence. `L914`
-- [ ] Test entity relationships. `L915`
+- [x] Test database persistence. `L914`
+- [x] Test entity relationships. `L915`
 - [ ] Test transactions. `L916`
-- [ ] Test migrations. `L917`
-- [ ] Test repository deletion. `L918`
-- [ ] Test duplicate prevention. `L919`
-- [ ] Test snapshot persistence. `L920`
-- [ ] Test concurrent updates. `L921`
+- [x] Test migrations. `L917`
+- [x] Test repository deletion. `L918`
+- [x] Test duplicate prevention. `L919`
+- [x] Test snapshot persistence. `L920`
+- [x] Test concurrent updates. `L921`
 
 **Phase 10. Testing and quality assurance / Testcontainers** (L923)
 
-- [ ] Start PostgreSQL using Testcontainers. `L925`
-- [ ] Run integration tests against actual PostgreSQL. `L926`
-- [ ] Test Flyway migrations. `L927`
-- [ ] Test SQL queries. `L928`
-- [ ] Test constraints and indexes. `L929`
-- [ ] Ensure test data is isolated. `L930`
-- [ ] Clean up test resources. `L931`
+- [x] Start PostgreSQL using Testcontainers. `L925`
+- [x] Run integration tests against actual PostgreSQL. `L926`
+- [x] Test Flyway migrations. `L927`
+- [x] Test SQL queries. `L928`
+- [x] Test constraints and indexes. `L929`
+- [x] Ensure test data is isolated. `L930`
+- [x] Clean up test resources. `L931`
 
 **Phase 10. Testing and quality assurance / GitHub API testing** (L933)
 
-- [ ] Successful API response. `L937`
-- [ ] Empty response. `L938`
-- [ ] Invalid JSON. `L939`
-- [ ] 401 unauthorized. `L940`
-- [ ] 403 forbidden. `L941`
-- [ ] 404 not found. `L942`
-- [ ] 429 too many requests. `L943`
-- [ ] 500 server error. `L944`
-- [ ] Request timeout. `L945`
-- [ ] Multiple pagination pages. `L946`
-- [ ] Repository rename. `L947`
-- [ ] Deleted repository. `L948`
-- [ ] Rate-limit exhaustion. `L949`
+- [x] Successful API response. `L937`
+- [x] Empty response. `L938`
+- [x] Invalid JSON. `L939`
+- [x] 401 unauthorized. `L940`
+- [x] 403 forbidden. `L941`
+- [x] 404 not found. `L942`
+- [x] 429 too many requests. `L943`
+- [x] 500 server error. `L944`
+- [x] Request timeout. `L945`
+- [x] Multiple pagination pages. `L946`
+- [x] Repository rename. `L947`
+- [x] Deleted repository. `L948`
+- [x] Rate-limit exhaustion. `L949`
 - [ ] Retry exhaustion. `L950`
 
 **Phase 10. Testing and quality assurance / Frontend testing** (L952)
@@ -202,17 +202,17 @@ Bullets mapped: **940**. Milestones 1 to 4 were built before this checklist exis
 
 **Phase 10. Testing and quality assurance / End-to-end testing** (L967)
 
-- [ ] Open DevPulse. `L971`
-- [ ] Add `react/react`. `L972`
-- [ ] Verify repository validation. `L973`
-- [ ] Load dashboard. `L974`
-- [ ] Inspect review statistics. `L975`
-- [ ] Open a pending PR. `L976`
-- [ ] View historical trends. `L977`
-- [ ] Trigger synchronization. `L978`
+- [x] Open DevPulse. `L971`
+- [x] Add `react/react`. `L972`
+- [x] Verify repository validation. `L973`
+- [x] Load dashboard. `L974`
+- [x] Inspect review statistics. `L975`
+- [x] Open a pending PR. `L976`
+- [x] View historical trends. `L977`
+- [x] Trigger synchronization. `L978`
 - [ ] Confirm data freshness updates. `L979`
-- [ ] Remove repository. `L980`
-- [ ] Verify deletion behavior. `L981`
+- [x] Remove repository. `L980`
+- [x] Verify deletion behavior. `L981`
 
 **Phase 10. Testing and quality assurance / Code quality** (L983)
 
@@ -238,45 +238,47 @@ Bullets mapped: **940**. Milestones 1 to 4 were built before this checklist exis
 
 **Phase 11. DevOps and CI/CD / Docker** (L1006)
 
-- [ ] Write a backend Dockerfile. `L1008`
-- [ ] Write a frontend Dockerfile if deploying the frontend separately. `L1009`
-- [ ] Use multi-stage builds. `L1010`
-- [ ] Use appropriate production base images. `L1011`
-- [ ] Avoid running containers as root. `L1012`
-- [ ] Configure container environment variables. `L1013`
-- [ ] Add health checks. `L1014`
-- [ ] Configure persistent database storage. `L1015`
-- [ ] Configure container networking. `L1016`
-- [ ] Add Docker Compose. `L1017`
-- [ ] Verify a clean startup. `L1018`
-- [ ] Verify application recovery after restart. `L1019`
-- [ ] Verify database persistence after restart. `L1020`
+- [x] Write a backend Dockerfile. `L1008`
+- [x] Write a frontend Dockerfile if deploying the frontend separately. `L1009`
+- [x] Use multi-stage builds. `L1010`
+- [x] Use appropriate production base images. `L1011`
+- [x] Avoid running containers as root. `L1012`
+- [x] Configure container environment variables. `L1013`
+- [x] Add health checks. `L1014`
+- [x] Configure persistent database storage. `L1015`
+- [x] Configure container networking. `L1016`
+- [x] Add Docker Compose. `L1017`
+- [x] Verify a clean startup. `L1018`
+- [x] Verify application recovery after restart. `L1019`
+- [x] Verify database persistence after restart. `L1020`
 
 **Phase 11. DevOps and CI/CD / GitHub Actions** (L1022)
 
-- [ ] Backend compilation. `L1030`
-- [ ] Backend unit tests. `L1031`
-- [ ] Backend integration tests. `L1032`
-- [ ] Frontend build. `L1033`
-- [ ] Frontend tests. `L1034`
-- [ ] Linting. `L1035`
-- [ ] Formatting verification. `L1036`
-- [ ] Dependency checks. `L1037`
-- [ ] Docker image build. `L1038`
-- [ ] Pull request validation. `L1039`
+- [x] Backend compilation. `L1030`
+- [x] Backend unit tests. `L1031`
+- [x] Backend integration tests. `L1032`
+- [x] Frontend build. `L1033`
+- [x] Frontend tests. `L1034`
+- [x] Linting. `L1035`
+- [x] Formatting verification. `L1036`
+- [x] Dependency checks. `L1037`
+- [x] Docker image build. `L1038`
+- [x] Pull request validation. `L1039`
 
 **Phase 11. DevOps and CI/CD / CI rules** (L1041)
 
-- [ ] Run workflows on pull requests. `L1043`
-- [ ] Run workflows on pushes to `main`. `L1044`
-- [ ] Require successful checks before merging. `L1045`
-- [ ] Protect the main branch. `L1046`
-- [ ] Avoid exposing secrets to untrusted pull request code. `L1047`
-- [ ] Cache dependencies appropriately. `L1048`
-- [ ] Fail builds when tests fail. `L1049`
-- [ ] Keep build logs understandable. `L1050`
+- [x] Run workflows on pull requests. `L1043`
+- [x] Run workflows on pushes to `main`. `L1044`
+- [x] Require successful checks before merging. `L1045`
+- [x] Protect the main branch. `L1046`
+- [x] Avoid exposing secrets to untrusted pull request code. `L1047`
+- [x] Cache dependencies appropriately. `L1048`
+- [x] Fail builds when tests fail. `L1049`
+- [x] Keep build logs understandable. `L1050`
 
 ## Milestone 7: Backend architecture and database
+
+**Evidence (2026-11-29, CI green on test branch `wip/claude-m7`):** migration `V4__github_identity_reviews_and_sync_details.sql` (every table and column in the checklist's data model, constraints, indexes), tested on a fresh database and on an existing one with data (`MigrationUpgradePostgresTest`); JPA entities `TrackedRepositoryEntity` (with `@Version`, tested in `TrackedRepositoryStoreTest.updateBasedOnAStaleReadIsRejected`) and `ReviewEntity` with Spring Data repositories; validated `@ConfigurationProperties` records and `dev`/`prod` profiles (ADR 015); Bean Validation on request parameters; transaction boundaries in `RepositorySyncer`; `docs/architecture/database-design.md` (identity, deletion, retention, transactions, isolation, normalisation) and `query-plans.md` (`EXPLAIN ANALYZE`). Java fundamentals, where each appears: classes, encapsulation and composition (`RepositorySyncer`, entities with intention-revealing methods), inheritance (the `GitHubApiException` family), interfaces and polymorphism (`TrackedRepositoryStore` with JPA and in-memory implementations), generics (`TtlCache<T>`, `PagedResult<T>`), collections, maps, streams, lambdas and functional interfaces (`UnaryOperator`, `RowMapper`, transaction callbacks), `Optional`, records, enums (`PullRequestState`, `ReviewState`, `ErrorCategory`), custom exceptions, `java.time`, immutability (records), `Comparator` (first-review tie-break), concurrency (`AtomicBoolean` sync lock, `synchronized` tracking lock, an `ExecutorService` in the concurrency test). `BigDecimal` is deliberately not used: DevPulse has no decimal amounts (durations are whole seconds). **Still open, where they fit naturally rather than forced:** abstract classes, sets and queues (`HashSet`, queues), joins, `HAVING`, CTEs and window functions (Milestone 9's analytics queries), awaiting-additional-review (Milestone 9), and full pagination (Milestone 11).
 
 
 **Phase 2. Backend architecture and Java implementation** (L120)
@@ -284,58 +286,58 @@ Bullets mapped: **940**. Milestones 1 to 4 were built before this checklist exis
 
 **Phase 2. Backend architecture and Java implementation / Java fundamentals to demonstrate** (L122)
 
-- [ ] Classes and objects. `L124`
-- [ ] Encapsulation. `L125`
-- [ ] Inheritance where appropriate. `L126`
-- [ ] Polymorphism. `L127`
-- [ ] Interfaces. `L128`
+- [x] Classes and objects. `L124`
+- [x] Encapsulation. `L125`
+- [x] Inheritance where appropriate. `L126`
+- [x] Polymorphism. `L127`
+- [x] Interfaces. `L128`
 - [ ] Abstract classes. `L129`
-- [ ] Composition. `L130`
-- [ ] Generics. `L131`
-- [ ] Collections. `L132`
+- [x] Composition. `L130`
+- [x] Generics. `L131`
+- [x] Collections. `L132`
 - [ ] Lists, maps, sets, queues. `L133`
 - [ ] HashMap and HashSet. `L134`
-- [ ] Streams. `L135`
-- [ ] Lambda expressions. `L136`
-- [ ] Functional interfaces. `L137`
-- [ ] Optional. `L138`
-- [ ] Records. `L139`
-- [ ] Enums. `L140`
-- [ ] Exception handling. `L141`
-- [ ] Custom exceptions. `L142`
-- [ ] Date and time API. `L143`
-- [ ] BigDecimal where appropriate. `L144`
-- [ ] Immutability. `L145`
-- [ ] Comparable and Comparator. `L146`
-- [ ] Concurrency fundamentals. `L147`
-- [ ] Thread safety. `L148`
-- [ ] Executors. `L149`
-- [ ] Synchronization. `L150`
+- [x] Streams. `L135`
+- [x] Lambda expressions. `L136`
+- [x] Functional interfaces. `L137`
+- [x] Optional. `L138`
+- [x] Records. `L139`
+- [x] Enums. `L140`
+- [x] Exception handling. `L141`
+- [x] Custom exceptions. `L142`
+- [x] Date and time API. `L143`
+- [x] BigDecimal where appropriate. `L144`
+- [x] Immutability. `L145`
+- [x] Comparable and Comparator. `L146`
+- [x] Concurrency fundamentals. `L147`
+- [x] Thread safety. `L148`
+- [x] Executors. `L149`
+- [x] Synchronization. `L150`
 
 **Phase 2. Backend architecture and Java implementation / Spring Boot** (L152)
 
-- [ ] Initialize a Spring Boot application. `L154`
-- [ ] Configure Gradle. `L155`
-- [ ] Understand dependency injection. `L156`
-- [ ] Use constructor injection. `L157`
-- [ ] Understand inversion of control. `L158`
-- [ ] Create REST controllers. `L159`
-- [ ] Create service classes. `L160`
-- [ ] Create repository interfaces. `L161`
-- [ ] Create DTOs. `L162`
-- [ ] Create entity classes. `L163`
-- [ ] Configure application properties. `L164`
-- [ ] Use Spring profiles. `L165`
-- [ ] Separate development and production configurations. `L166`
-- [ ] Implement configuration properties. `L167`
-- [ ] Use Jakarta Bean Validation. `L168`
-- [ ] Implement global exception handling. `L169`
-- [ ] Use `@ControllerAdvice`. `L170`
-- [ ] Use `@Transactional` appropriately. `L171`
-- [ ] Understand transaction boundaries. `L172`
-- [ ] Implement scheduled jobs. `L173`
-- [ ] Configure HTTP clients. `L174`
-- [ ] Implement logging. `L175`
+- [x] Initialize a Spring Boot application. `L154`
+- [x] Configure Gradle. `L155`
+- [x] Understand dependency injection. `L156`
+- [x] Use constructor injection. `L157`
+- [x] Understand inversion of control. `L158`
+- [x] Create REST controllers. `L159`
+- [x] Create service classes. `L160`
+- [x] Create repository interfaces. `L161`
+- [x] Create DTOs. `L162`
+- [x] Create entity classes. `L163`
+- [x] Configure application properties. `L164`
+- [x] Use Spring profiles. `L165`
+- [x] Separate development and production configurations. `L166`
+- [x] Implement configuration properties. `L167`
+- [x] Use Jakarta Bean Validation. `L168`
+- [x] Implement global exception handling. `L169`
+- [x] Use `@ControllerAdvice`. `L170`
+- [x] Use `@Transactional` appropriately. `L171`
+- [x] Understand transaction boundaries. `L172`
+- [x] Implement scheduled jobs. `L173`
+- [x] Configure HTTP clients. `L174`
+- [x] Implement logging. `L175`
 
 **Phase 2. Backend architecture and Java implementation / Suggested backend structure** (L177)
 
@@ -345,116 +347,116 @@ Bullets mapped: **940**. Milestones 1 to 4 were built before this checklist exis
 
 **Phase 3. Database engineering / Database concepts** (L217)
 
-- [ ] Relational database design. `L219`
-- [ ] Primary keys. `L220`
-- [ ] Foreign keys. `L221`
-- [ ] Unique constraints. `L222`
-- [ ] Not-null constraints. `L223`
-- [ ] Check constraints. `L224`
-- [ ] One-to-many relationships. `L225`
-- [ ] Many-to-one relationships. `L226`
-- [ ] Database normalization. `L227`
-- [ ] Indexes. `L228`
-- [ ] Composite indexes. `L229`
+- [x] Relational database design. `L219`
+- [x] Primary keys. `L220`
+- [x] Foreign keys. `L221`
+- [x] Unique constraints. `L222`
+- [x] Not-null constraints. `L223`
+- [x] Check constraints. `L224`
+- [x] One-to-many relationships. `L225`
+- [x] Many-to-one relationships. `L226`
+- [x] Database normalization. `L227`
+- [x] Indexes. `L228`
+- [x] Composite indexes. `L229`
 - [ ] SQL joins. `L230`
-- [ ] GROUP BY. `L231`
+- [x] GROUP BY. `L231`
 - [ ] HAVING. `L232`
-- [ ] Aggregate functions. `L233`
-- [ ] Subqueries. `L234`
+- [x] Aggregate functions. `L233`
+- [x] Subqueries. `L234`
 - [ ] Common Table Expressions. `L235`
 - [ ] Window functions. `L236`
-- [ ] Transactions. `L237`
-- [ ] Isolation levels. `L238`
-- [ ] Query optimization. `L239`
-- [ ] EXPLAIN ANALYZE. `L240`
+- [x] Transactions. `L237`
+- [x] Isolation levels. `L238`
+- [x] Query optimization. `L239`
+- [x] EXPLAIN ANALYZE. `L240`
 
 **Phase 3. Database engineering / Tables to implement** (L242)
 
-- [ ] Repository ID. `L246`
-- [ ] GitHub repository ID. `L247`
-- [ ] Owner. `L248`
-- [ ] Repository name. `L249`
-- [ ] Full repository name. `L250`
-- [ ] Repository URL. `L251`
-- [ ] Default branch. `L252`
-- [ ] Visibility. `L253`
-- [ ] Tracking creation timestamp. `L254`
-- [ ] Last successful synchronization timestamp. `L255`
-- [ ] Last synchronization status. `L256`
-- [ ] Internal PR ID. `L260`
-- [ ] GitHub PR ID. `L261`
-- [ ] Repository ID. `L262`
-- [ ] PR number. `L263`
-- [ ] Title. `L264`
-- [ ] Author login. `L265`
-- [ ] Creation timestamp. `L266`
-- [ ] Update timestamp. `L267`
-- [ ] Merge timestamp. `L268`
-- [ ] Closed timestamp. `L269`
-- [ ] Current state. `L270`
-- [ ] PR URL. `L271`
-- [ ] First human review timestamp. `L272`
-- [ ] Last synchronized timestamp. `L273`
-- [ ] Review ID. `L277`
-- [ ] GitHub review ID. `L278`
-- [ ] PR ID. `L279`
-- [ ] Reviewer login. `L280`
-- [ ] Reviewer association. `L281`
-- [ ] Review state. `L282`
-- [ ] Submitted timestamp. `L283`
-- [ ] Whether reviewer is a bot. `L284`
-- [ ] Whether reviewer is the PR author. `L285`
-- [ ] Snapshot ID. `L289`
-- [ ] Repository ID. `L290`
-- [ ] Snapshot timestamp. `L291`
-- [ ] Total open PRs. `L292`
-- [ ] PRs awaiting first review. `L293`
+- [x] Repository ID. `L246`
+- [x] GitHub repository ID. `L247`
+- [x] Owner. `L248`
+- [x] Repository name. `L249`
+- [x] Full repository name. `L250`
+- [x] Repository URL. `L251`
+- [x] Default branch. `L252`
+- [x] Visibility. `L253`
+- [x] Tracking creation timestamp. `L254`
+- [x] Last successful synchronization timestamp. `L255`
+- [x] Last synchronization status. `L256`
+- [x] Internal PR ID. `L260`
+- [x] GitHub PR ID. `L261`
+- [x] Repository ID. `L262`
+- [x] PR number. `L263`
+- [x] Title. `L264`
+- [x] Author login. `L265`
+- [x] Creation timestamp. `L266`
+- [x] Update timestamp. `L267`
+- [x] Merge timestamp. `L268`
+- [x] Closed timestamp. `L269`
+- [x] Current state. `L270`
+- [x] PR URL. `L271`
+- [x] First human review timestamp. `L272`
+- [x] Last synchronized timestamp. `L273`
+- [x] Review ID. `L277`
+- [x] GitHub review ID. `L278`
+- [x] PR ID. `L279`
+- [x] Reviewer login. `L280`
+- [x] Reviewer association. `L281`
+- [x] Review state. `L282`
+- [x] Submitted timestamp. `L283`
+- [x] Whether reviewer is a bot. `L284`
+- [x] Whether reviewer is the PR author. `L285`
+- [x] Snapshot ID. `L289`
+- [x] Repository ID. `L290`
+- [x] Snapshot timestamp. `L291`
+- [x] Total open PRs. `L292`
+- [x] PRs awaiting first review. `L293`
 - [ ] PRs awaiting additional review. `L294`
-- [ ] Median review latency. `L295`
-- [ ] P90 review latency. `L296`
-- [ ] Oldest pending PR age. `L297`
-- [ ] Stale PR count. `L298`
-- [ ] Synchronization success indicator. `L299`
-- [ ] Sync ID. `L303`
-- [ ] Repository ID. `L304`
-- [ ] Start timestamp. `L305`
-- [ ] Completion timestamp. `L306`
-- [ ] Duration. `L307`
-- [ ] Sync status. `L308`
-- [ ] Number of PRs processed. `L309`
-- [ ] Number of reviews processed. `L310`
-- [ ] Error category. `L311`
-- [ ] Retry count. `L312`
+- [x] Median review latency. `L295`
+- [x] P90 review latency. `L296`
+- [x] Oldest pending PR age. `L297`
+- [x] Stale PR count. `L298`
+- [x] Synchronization success indicator. `L299`
+- [x] Sync ID. `L303`
+- [x] Repository ID. `L304`
+- [x] Start timestamp. `L305`
+- [x] Completion timestamp. `L306`
+- [x] Duration. `L307`
+- [x] Sync status. `L308`
+- [x] Number of PRs processed. `L309`
+- [x] Number of reviews processed. `L310`
+- [x] Error category. `L311`
+- [x] Retry count. `L312`
 
 **Phase 3. Database engineering / Database quality** (L314)
 
-- [ ] Use Flyway for version-controlled migrations. `L316`
-- [ ] Never rely on Hibernate automatically creating production tables. `L317`
-- [ ] Add foreign keys. `L318`
-- [ ] Add unique constraints on GitHub IDs. `L319`
-- [ ] Prevent duplicate snapshots for the same repository and snapshot interval. `L320`
-- [ ] Add indexes for frequently queried columns. `L321`
-- [ ] Index repository IDs and timestamps. `L322`
-- [ ] Use appropriate timestamp types. `L323`
-- [ ] Store timestamps in UTC. `L324`
-- [ ] Use database transactions for related updates. `L325`
-- [ ] Avoid storing redundant information without justification. `L326`
-- [ ] Avoid N+1 queries. `L327`
+- [x] Use Flyway for version-controlled migrations. `L316`
+- [x] Never rely on Hibernate automatically creating production tables. `L317`
+- [x] Add foreign keys. `L318`
+- [x] Add unique constraints on GitHub IDs. `L319`
+- [x] Prevent duplicate snapshots for the same repository and snapshot interval. `L320`
+- [x] Add indexes for frequently queried columns. `L321`
+- [x] Index repository IDs and timestamps. `L322`
+- [x] Use appropriate timestamp types. `L323`
+- [x] Store timestamps in UTC. `L324`
+- [x] Use database transactions for related updates. `L325`
+- [x] Avoid storing redundant information without justification. `L326`
+- [x] Avoid N+1 queries. `L327`
 - [ ] Implement database pagination. `L328`
-- [ ] Define a data-retention policy. `L329`
-- [ ] Document how deleting a repository affects associated records. `L330`
-- [ ] Test migrations against a clean database. `L331`
-- [ ] Test migrations against an existing database. `L332`
+- [x] Define a data-retention policy. `L329`
+- [x] Document how deleting a repository affects associated records. `L330`
+- [x] Test migrations against a clean database. `L331`
+- [x] Test migrations against an existing database. `L332`
 
 **Phase 3. Database engineering / Additional engineering detail** (L334)
 
-- [ ] Use database-generated IDs for internal entities. `L336`
-- [ ] Preserve GitHub's original IDs separately. `L337`
-- [ ] Handle repository renames without changing the internal repository identity. `L338`
-- [ ] Use optimistic locking where concurrent updates could conflict. `L339`
-- [ ] Define unique indexes that prevent duplicate PR records. `L340`
-- [ ] Avoid deleting records accidentally when a sync returns incomplete data. `L341`
-- [ ] Ensure a failed sync cannot leave partially updated analytics. `L342`
+- [x] Use database-generated IDs for internal entities. `L336`
+- [x] Preserve GitHub's original IDs separately. `L337`
+- [x] Handle repository renames without changing the internal repository identity. `L338`
+- [x] Use optimistic locking where concurrent updates could conflict. `L339`
+- [x] Define unique indexes that prevent duplicate PR records. `L340`
+- [x] Avoid deleting records accidentally when a sync returns incomplete data. `L341`
+- [x] Ensure a failed sync cannot leave partially updated analytics. `L342`
 
 ## Milestone 8: GitHub integration hardening
 

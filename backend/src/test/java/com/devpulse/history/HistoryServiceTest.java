@@ -1,5 +1,6 @@
 package com.devpulse.history;
 
+import com.devpulse.config.HistoryProperties;
 import com.devpulse.persistence.RepositorySnapshot;
 import com.devpulse.persistence.SnapshotStore;
 import com.devpulse.service.InvalidParameterException;
@@ -38,7 +39,7 @@ class HistoryServiceTest {
     void setUp() {
         tracked = InMemoryTrackedRepositoryStore.with("facebook/react");
         snapshots = mock(SnapshotStore.class);
-        history = new HistoryService(tracked, snapshots, new MutableClock(NOW), 90);
+        history = new HistoryService(tracked, snapshots, new MutableClock(NOW), new HistoryProperties(365, 90));
     }
 
     @Test

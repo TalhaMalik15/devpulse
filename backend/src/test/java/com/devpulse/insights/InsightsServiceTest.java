@@ -1,5 +1,7 @@
 package com.devpulse.insights;
 
+import com.devpulse.config.InsightsProperties;
+import com.devpulse.config.CacheProperties;
 import com.devpulse.github.GitHubClient;
 import com.devpulse.github.PagedResult;
 import com.devpulse.model.Issue;
@@ -34,7 +36,7 @@ class InsightsServiceTest {
     void setUp() {
         gitHub = mock(GitHubClient.class);
         clock = new MutableClock(NOW);
-        insights = new InsightsService(gitHub, clock, 300, 100, STALE_DAYS);
+        insights = new InsightsService(gitHub, clock, new CacheProperties(300, 500, 100), new InsightsProperties(STALE_DAYS));
     }
 
     // ---------------------------------------------------------------- fixtures
@@ -208,7 +210,8 @@ class InsightsServiceTest {
     @Test
     void agesAreRecomputedEvenWhenListIsCached() {
         long tenDays = Duration.ofDays(10).toSeconds();
-        InsightsService longCache = new InsightsService(gitHub, clock, tenDays, 100, STALE_DAYS);
+        InsightsService longCache = new InsightsService(gitHub, clock, new CacheProperties(tenDays, 500, 100),
+                new InsightsProperties(STALE_DAYS));
         givenIssues(false, issue(1, 10, 2));
 
         longCache.openIssues("o", "r", false);
@@ -229,7 +232,8 @@ class InsightsServiceTest {
 
     @Test
     void staleDaysMustBePositive() {
-        assertThrows(IllegalArgumentException.class, () -> new InsightsService(gitHub, clock, 300, 100, 0));
+        assertThrows(IllegalArgumentException.class,
+                () -> new InsightsService(gitHub, clock, new CacheProperties(300, 500, 100), new InsightsProperties(0)));
     }
 
     // ---------------------------------------------------------------- math helpers

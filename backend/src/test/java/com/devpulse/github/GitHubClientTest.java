@@ -1,10 +1,13 @@
 package com.devpulse.github;
 
+import com.devpulse.config.GitHubProperties;
 import com.devpulse.model.FirstReview;
 import com.devpulse.model.GitRepository;
 import com.devpulse.model.Issue;
 import com.devpulse.model.PullRequest;
 import com.devpulse.model.PullRequestActivity;
+import com.devpulse.model.ReviewActivity;
+import com.devpulse.model.ReviewState;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
@@ -16,7 +19,9 @@ import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 
 import java.net.SocketTimeoutException;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 
@@ -55,6 +60,9 @@ class GitHubClientTest {
             }
             """;
 
+    /** A fixed clock, so times computed from headers can be checked exactly. */
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-11-29T12:00:00Z"), ZoneOffset.UTC);
+
     private MockRestServiceServer server;
     private GitHubClient client;
 
@@ -71,7 +79,7 @@ class GitHubClientTest {
     private GitHubClient newClient(String token, int maxPages) {
         RestClient.Builder builder = RestClient.builder();
         server = MockRestServiceServer.bindTo(builder).build();
-        return new GitHubClient(builder, BASE_URL, token, maxPages);
+        return new GitHubClient(builder, new GitHubProperties(BASE_URL, token, maxPages), CLOCK);
     }
 
     // ---------------------------------------------------------------- success
@@ -88,7 +96,8 @@ class GitHubClientTest {
 
         assertThat(repo).isEqualTo(new GitRepository(
                 "facebook", "react", "https://github.com/facebook/react",
-                235000, 812, Instant.parse("2026-10-16T09:12:00Z")));
+                235000, 812, Instant.parse("2026-10-16T09:12:00Z"),
+                10270250L, null, null));          // GitHub's permanent id; this sample has no branch or visibility
         server.verify();
     }
 
@@ -175,7 +184,7 @@ class GitHubClientTest {
 
         GitHubRateLimitException e = assertThrows(GitHubRateLimitException.class,
                 () -> client.fetchRepository("facebook", "react"));
-        assertThat(e.getResetAt()).isAfter(Instant.now());
+        assertThat(e.getResetAt()).isEqualTo(CLOCK.instant().plusSeconds(60));
     }
 
     @Test
@@ -428,16 +437,16 @@ class GitHubClientTest {
     void firstReviewIgnoresTheAuthorBotsAndPendingReviews() {
         server.expect(requestTo(REVIEWS_42))
                 .andRespond(withSuccess("""
-                        [{"user": {"login": "copilot-pull-request-reviewer[bot]", "type": "Bot"},
+                        [{"id": 1, "user": {"login": "copilot-pull-request-reviewer[bot]", "type": "Bot"},
                           "state": "COMMENTED", "submitted_at": "2026-10-20T00:01:00Z"},
-                         {"user": {"login": "some-ci", "type": "Bot"},
+                         {"id": 2, "user": {"login": "some-ci", "type": "Bot"},
                           "state": "APPROVED", "submitted_at": "2026-10-20T00:02:00Z"},
-                         {"user": {"login": "Bob", "type": "User"},
+                         {"id": 3, "user": {"login": "Bob", "type": "User"},
                           "state": "COMMENTED", "submitted_at": "2026-10-20T01:00:00Z"},
-                         {"user": {"login": "carol", "type": "User"}, "state": "PENDING"},
-                         {"user": {"login": "carol", "type": "User"},
+                         {"id": 4, "user": {"login": "carol", "type": "User"}, "state": "PENDING"},
+                         {"id": 5, "user": {"login": "carol", "type": "User"}, "author_association": "MEMBER",
                           "state": "CHANGES_REQUESTED", "submitted_at": "2026-10-20T05:00:00Z"},
-                         {"user": {"login": "dan", "type": "User"},
+                         {"id": 6, "user": {"login": "dan", "type": "User"}, "author_association": "CONTRIBUTOR",
                           "state": "APPROVED", "submitted_at": "2026-10-20T03:00:00Z"}]
                         """, MediaType.APPLICATION_JSON));
 
@@ -445,6 +454,34 @@ class GitHubClientTest {
         Optional<FirstReview> first = client.fetchFirstReview("facebook", "react", 42, "bob");
 
         assertThat(first).contains(new FirstReview("dan", Instant.parse("2026-10-20T03:00:00Z")));
+    }
+
+    @Test
+    void allSubmittedReviewsAreReturnedWithWhoWroteThem() {
+        server.expect(requestTo(REVIEWS_42))
+                .andRespond(withSuccess("""
+                        [{"id": 11, "user": {"login": "renovate[bot]", "type": "Bot"},
+                          "state": "COMMENTED", "submitted_at": "2026-10-20T00:01:00Z"},
+                         {"id": 12, "user": {"login": "bob", "type": "User"}, "author_association": "OWNER",
+                          "state": "COMMENTED", "submitted_at": "2026-10-20T00:30:00Z"},
+                         {"id": 13, "user": {"login": "carol", "type": "User"}, "state": "PENDING"},
+                         {"id": 14, "user": {"login": "dan", "type": "User"}, "author_association": "MEMBER",
+                          "state": "DISMISSED", "submitted_at": "2026-10-20T02:00:00Z"},
+                         {"id": 15, "user": {"login": "erin", "type": "User"},
+                          "state": "SOMETHING_NEW", "submitted_at": "2026-10-20T03:00:00Z"},
+                         {"user": {"login": "frank", "type": "User"},
+                          "state": "APPROVED", "submitted_at": "2026-10-20T04:00:00Z"}]
+                        """, MediaType.APPLICATION_JSON));
+
+        List<ReviewActivity> reviews = client.fetchReviews("facebook", "react", 42, "bob");
+
+        // Pending (no submission), unknown state and missing id are left out; the rest keep their flags.
+        assertThat(reviews).extracting(ReviewActivity::githubId).containsExactly(11L, 12L, 14L);
+        assertThat(reviews.get(0).reviewerIsBot()).isTrue();
+        assertThat(reviews.get(1).reviewerIsAuthor()).isTrue();
+        assertThat(reviews.get(1).reviewerAssociation()).isEqualTo("OWNER");
+        assertThat(reviews.get(2).state()).isEqualTo(ReviewState.DISMISSED);
+        assertThat(reviews.get(2).isHumanReviewOfSomeoneElse()).isTrue();
     }
 
     @Test

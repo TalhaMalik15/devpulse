@@ -16,14 +16,14 @@ const CONCURRENCY = 16
 const registry = 'https://registry.npmjs.org'
 
 function packagesIn(lockfilePath) {
-    const lock = JSON.parse(readFileSync(lockfilePath, 'utf8'))
-    const found = new Map()
-    for (const [path, entry] of Object.entries(lock.packages ?? {})) {
-        if (!path || entry.link || !entry.version || !entry.resolved?.startsWith(`${registry}/`)) continue
-        const name = path.slice(path.lastIndexOf('node_modules/') + 'node_modules/'.length)
-        found.set(`${name}@${entry.version}`, { name, version: entry.version })
-    }
-    return found
+  const lock = JSON.parse(readFileSync(lockfilePath, 'utf8'))
+  const found = new Map()
+  for (const [path, entry] of Object.entries(lock.packages ?? {})) {
+    if (!path || entry.link || !entry.version || !entry.resolved?.startsWith(`${registry}/`)) continue
+    const name = path.slice(path.lastIndexOf('node_modules/') + 'node_modules/'.length)
+    found.set(`${name}@${entry.version}`, { name, version: entry.version })
+  }
+  return found
 }
 
 const current = packagesIn('package-lock.json')
@@ -36,23 +36,23 @@ const tooNew = []
 const failed = []
 
 async function check({ name, version }) {
-    const response = await fetch(`${registry}/${encodeURIComponent(name)}`, {
-        headers: { accept: 'application/json' },
-    })
-    if (!response.ok) {
-        failed.push(`${name}@${version} (registry answered ${response.status})`)
-        return
-    }
-    const published = (await response.json()).time?.[version]
-    if (!published) failed.push(`${name}@${version} (no publish date)`)
-    else if (Date.parse(published) > cutoff) tooNew.push(`${name}@${version} published ${published}`)
+  const response = await fetch(`${registry}/${encodeURIComponent(name)}`, {
+    headers: { accept: 'application/json' },
+  })
+  if (!response.ok) {
+    failed.push(`${name}@${version} (registry answered ${response.status})`)
+    return
+  }
+  const published = (await response.json()).time?.[version]
+  if (!published) failed.push(`${name}@${version} (no publish date)`)
+  else if (Date.parse(published) > cutoff) tooNew.push(`${name}@${version} published ${published}`)
 }
 
 const queue = [...toCheck]
 await Promise.all(
-    Array.from({ length: CONCURRENCY }, async () => {
-        while (queue.length > 0) await check(queue.pop())
-    }),
+  Array.from({ length: CONCURRENCY }, async () => {
+    while (queue.length > 0) await check(queue.pop())
+  }),
 )
 
 console.log(`Checked ${toCheck.length} of ${current.size} locked packages (minimum age ${MIN_AGE_DAYS} days).`)

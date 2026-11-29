@@ -1,6 +1,6 @@
 # 007. Use JPA for entities and plain SQL for analytics
 
-- **Status:** Accepted (implemented in Milestone 7)
+- **Status:** Accepted; implemented in Milestone 7 (see the end of this record)
 - **Date:** 2026-11-28
 
 ## Problem
@@ -52,3 +52,20 @@ parts simple, and every analytics query stays readable and checkable with `EXPLA
 
 If analytics grew to dozens of complex queries, jOOQ would become worth its cost. If JPA's
 abstractions caused more bugs than they prevented, the project would return to plain SQL.
+
+## Implementation (Milestone 7)
+
+Applying the rule ("JPA for entities with a life cycle, SQL for analytics, logs and bulk writes")
+table by table gave a narrower JPA scope than the list above:
+
+| Table | Access | Why |
+|---|---|---|
+| `tracked_repository` | JPA (`TrackedRepositoryEntity`, `@Version`) | A real life cycle: tracked, synced, renamed, untracked; concurrent updates are possible, so optimistic locking matters |
+| `review` | JPA (`ReviewEntity`) | Individual rows created and later updated (a review can be dismissed), looked up by GitHub id in batches |
+| `pull_request` | Plain SQL | Written as idempotent bulk upserts by the sync and read almost only by aggregate queries (percentiles); an entity would add a mapping nobody reads |
+| `repository_snapshot` | Plain SQL | Append-only (one per hour), read as time series and aggregated; nothing to manage as objects |
+| `sync_run` | Plain SQL | Append-only audit log, cleaned up in bulk |
+
+The review entity refers to its pull request by id rather than through a JPA relationship, because
+pull requests are not entities. The database enforces the relationship with a foreign key either way.
+
