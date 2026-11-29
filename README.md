@@ -1,22 +1,38 @@
 # DevPulse
 
-Developer productivity and project analytics for GitHub repositories.
+Code-review health analytics for GitHub repositories.
 
-DevPulse connects to GitHub repositories and surfaces open pull requests, review delays, issue age, and activity trends.
+DevPulse measures how long pull requests wait for their first human review, how large and how old the review backlog is, and how both change over time, for engineering teams, open-source maintainers and technical leads. The full problem statement and requirements are in [docs/requirements.md](docs/requirements.md); every metric is defined in [docs/metrics.md](docs/metrics.md).
 
-**Status:** Milestone 3 complete. The backend serves **live data from the GitHub REST API** (repository metadata plus analytics on open issues and pull requests) and **stores history in PostgreSQL**. An hourly background sync snapshots every tracked repository and records when each pull request got its first review, which powers **review-turnaround analytics**: median and 90th-percentile time to first review, who does first reviews, and which PRs have waited longest.
+**Status:** Milestones 1 to 4 complete; Milestone 5 (foundation: documentation, ADRs, Gradle) in progress. The backend serves **live data from the GitHub REST API** (repository metadata plus analytics on open issues and pull requests) and **stores history in PostgreSQL**. An hourly background sync snapshots every tracked repository and records when each pull request got its first review, which powers **review-turnaround analytics**: median and 90th-percentile time to first review, who does first reviews, and which PRs have waited longest. A React dashboard, served by the same Spring Boot application, shows it all.
+
+## Documentation
+
+| Document | What it covers |
+|---|---|
+| [Requirements](docs/requirements.md) | Problem, users, journeys, functional and non-functional requirements |
+| [Metric definitions](docs/metrics.md) | Exact meaning of every number; bots, renames, stale data, failures |
+| [System design](docs/architecture/system-design.md) | Architecture and request-flow diagrams, module boundaries |
+| [Database design](docs/architecture/database-design.md) | ER diagrams (current and target), constraints, indexes |
+| [API design](docs/architecture/api-design.md) | Current and planned endpoints, conventions |
+| [Synchronization flow](docs/architecture/synchronization-flow.md) | How the hourly sync works and fails safely |
+| [Decisions (ADRs)](docs/decisions/README.md) | Why each major technology and design was chosen |
+| [AGENTS.md](AGENTS.md) | Conventions, commands, architectural boundaries, testing rules |
+| [Workflow](docs/workflow.md) | Issues, branches, pull requests, releases |
+| [Checklist tracker](docs/CHECKLIST_TRACKER.md) | Every engineering-checklist item, mapped to a milestone |
+| [Changelog](CHANGELOG.md) | Notable changes per version |
 
 ## Tech stack
 
-**Backend:** Java 21 · Spring Boot 3.5 · PostgreSQL 17 · Flyway · Maven · JUnit 5 · Mockito · H2 (tests)
+**Backend:** Java 21 · Spring Boot 3.5 · PostgreSQL 17 · Flyway · Gradle (Kotlin DSL) · JUnit 5 · Mockito · H2 (tests)
 
 **Frontend:** React 19 · TypeScript 7 · Vite 8 · Vitest + Testing Library
 
-Planned: Docker, GitHub Actions. See [ROADMAP.md](ROADMAP.md) and the verified current state in [STATE.md](STATE.md).
+Planned: Testcontainers, Playwright, Docker, GitHub Actions (Milestone 6). See [ROADMAP.md](ROADMAP.md) and the verified current state in [STATE.md](STATE.md).
 
 ## Running locally
 
-Prerequisites: JDK 21, Maven 3.9+, and PostgreSQL 17.
+Prerequisites: JDK 21 and PostgreSQL 17. Gradle needs no installation: the wrapper (`gradlew`) downloads the pinned version on first use and verifies its checksum.
 
 ### 1. Create the database (one time)
 
@@ -35,23 +51,25 @@ DevPulse connects as this dedicated `devpulse` user, which owns only its own dat
 # Windows PowerShell (applies to the current window only)
 $env:DEVPULSE_DB_PASSWORD = "choose-a-strong-password"
 $env:GITHUB_TOKEN = "github_pat_..."          # optional, see below
-mvn spring-boot:run
+.\gradlew.bat :backend:bootRun
 ```
 
 ```bash
 # macOS / Linux
 export DEVPULSE_DB_PASSWORD="choose-a-strong-password"
 export GITHUB_TOKEN="github_pat_..."          # optional
-mvn spring-boot:run
+./gradlew :backend:bootRun
 ```
 
 The server starts on http://localhost:8080. The first sync runs one minute after startup, and you can trigger one any time with `POST /api/sync`.
 
-Other connection settings default to a local database, and can be overridden with `DEVPULSE_DB_URL` (default `jdbc:postgresql://localhost:5432/devpulse`) and `DEVPULSE_DB_USER` (default `devpulse`).
+All environment variables are listed in [.env.example](.env.example). Other connection settings default to a local database, and can be overridden with `DEVPULSE_DB_URL` (default `jdbc:postgresql://localhost:5432/devpulse`) and `DEVPULSE_DB_USER` (default `devpulse`).
 
 ### 3. Dashboard (frontend)
 
-Prerequisite: Node.js 26 LTS (`node --version`). With the backend running, in a second terminal:
+Prerequisite: Node.js 26 LTS (`node --version`). There are two ways to run it.
+
+**While developing** (instant reload on every save). With the backend running, in a second terminal:
 
 ```bash
 cd frontend
@@ -59,10 +77,20 @@ npm ci          # installs exactly the versions in package-lock.json
 npm run dev     # http://localhost:5173 (calls to /api are proxied to the backend on :8080)
 ```
 
+**As one app** (how it will be deployed). Build the dashboard into the backend, then run a single server:
+
+```bash
+cd frontend && npm ci && npm run build && cd ..   # writes the dashboard into backend/src/main/resources/static
+./gradlew build                                    # tests, then one runnable jar: API + dashboard
+java -jar backend/build/libs/devpulse.jar          # open http://localhost:8080
+```
+
+`backend/src/main/resources/static` is generated output: it's git-ignored and emptied on every build.
+
 ### Tests
 
 ```bash
-mvn test                     # backend: needs neither PostgreSQL nor internet (H2 + faked GitHub)
+./gradlew test               # backend (Windows: .\gradlew.bat test): needs neither PostgreSQL nor internet (H2 + faked GitHub)
 cd frontend && npm test      # frontend: components, API client, formatting, security checks
 ```
 
@@ -202,6 +230,8 @@ Errors use the standard [Problem Details](https://www.rfc-editor.org/rfc/rfc9457
 
 ## Data model
 
+The ER diagrams (current schema and the Milestone 7 target) are in [docs/architecture/database-design.md](docs/architecture/database-design.md). In short:
+
 ```
 tracked_repository                 repository_snapshot                       sync_run
 ──────────────────                 ───────────────────                       ────────
@@ -229,12 +259,12 @@ INDEX (repository_id, created_at)
 - **Portable SQL by design:** durations are computed in Java and stored as `seconds_to_first_review`, because PostgreSQL and H2 do date arithmetic differently but agree on `PERCENTILE_CONT`. Every query was also run against PostgreSQL 17, and the median and p90 checked against hand-calculated values.
 - **Incremental and request-efficient:** a PR's first review never changes, so once found it is never fetched again. A PR that closed without a review is checked once more and then dropped.
 
-- **Schema as code:** Flyway applies versioned SQL files (`src/main/resources/db/migration/V1__…`, `V2__…`) on startup, so every environment has the identical schema, and changes are reviewed like any other code.
+- **Schema as code:** Flyway applies versioned SQL files (`backend/src/main/resources/db/migration/V1__…`, `V2__…`) on startup, so every environment has the identical schema, and changes are reviewed like any other code.
 - **Integrity enforced by the database, not just the app:** a `UNIQUE` constraint blocks duplicate tracked repos even if two requests race; a `CHECK` constraint allows only valid sync statuses; a foreign key with `ON DELETE CASCADE` means untracking leaves no orphaned history.
 - **Indexes match the queries:** history reads are always "one repo, recent window, in time order", which is exactly the `(repository_id, captured_at)` index (verified with `EXPLAIN` to use an index scan).
 - **The sync log deliberately has no foreign key,** so the record of what happened outlives untracking.
 - **Retention:** each sync deletes snapshots older than 365 days and sync runs older than 30 days, so the database can't grow forever.
-- **Plain SQL over an ORM:** queries are written with Spring's `JdbcClient`, so every statement the app runs is visible in the code. All values are bound as named parameters (`:owner`), never concatenated into SQL, which rules out SQL injection.
+- **Plain SQL over an ORM:** queries are written with Spring's `JdbcClient`, so every statement the app runs is visible in the code. All values are bound as named parameters (`:owner`), never concatenated into SQL, which rules out SQL injection. (Milestone 7 adds JPA for entity tables while keeping this SQL for analytics; see [ADR 007](docs/decisions/007-jpa-and-plain-sql.md).)
 
 ### How a sync works
 
@@ -276,16 +306,25 @@ INDEX (repository_id, created_at)
 - **Local-only by default:** in development the server binds to `127.0.0.1`, so other devices on the same network can't reach it.
 
 - **Frontend:** React renders API data as text (no raw HTML anywhere), and links are rendered only if they're `https://github.com/...`, so a malicious `javascript:` URL can't run. Switching repositories aborts in-flight requests, so a slow, outdated response can never overwrite a newer one. In development, Vite proxies `/api` to the backend, so the backend needs no CORS policy (and none is left open by accident).
+- **Browser security headers:** every response carries a strict Content-Security-Policy (only DevPulse's own scripts, styles and API may load or run, and no other site may frame it), plus `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` and `X-Frame-Options: DENY`. The built dashboard has no inline scripts, so it runs under the policy unchanged; this was verified in a real browser enforcing the exact policy, with zero violations. Hashed assets are cached for a year; the page itself is always rechecked so a new deploy shows up immediately.
 - **Dependencies:** exact versions are pinned and locked in `package-lock.json`, every version was published at least 7 days before it was added, and `frontend/.npmrc` sets `min-release-age=7` so npm itself refuses brand-new releases, the usual window for malicious packages.
 
 **Known limitations:**
-- DevPulse doesn't yet rate-limit its *own* API or require authentication (anyone who can reach it could trigger syncs, for example), so it isn't ready to be exposed publicly. Both are planned before deployment (Milestone 6).
-- Tests run the SQL on H2 rather than PostgreSQL. The schema is kept to portable SQL, and was also checked against PostgreSQL 17 by hand. Running the tests against real PostgreSQL in Docker (Testcontainers) is planned for Milestone 5.
+- DevPulse doesn't yet rate-limit its *own* API or require authentication (anyone who can reach it could trigger syncs, for example), so it isn't ready to be exposed publicly. Both are planned before deployment (Milestone 13).
+- Tests run the SQL on H2 rather than PostgreSQL. The schema is kept to portable SQL, and was also checked against PostgreSQL 17 by hand. Running the tests against real PostgreSQL in Docker (Testcontainers) is planned for Milestone 6.
 
 ## Project structure
 
 ```
-src/main/java/com/devpulse/
+backend/                           Spring Boot application (Gradle subproject)
+frontend/                          React + TypeScript dashboard (npm)
+docs/                              requirements, metrics, architecture, ADRs, workflow
+engineering-notes/                 the author's own engineering notes
+.github/                           pull request and issue templates
+```
+
+```
+backend/src/main/java/com/devpulse/
 ├── DevPulseApplication.java       entry point + Clock bean
 ├── controller/                    HTTP layer
 │   ├── HealthController.java
@@ -324,7 +363,7 @@ src/main/java/com/devpulse/
 └── model/                         our domain model
     └── GitRepository, Issue, PullRequest
 
-src/main/resources/db/migration/   Flyway SQL migrations (never edited once applied)
+backend/src/main/resources/db/migration/   Flyway SQL migrations (never edited once applied)
 ```
 
 ## Roadmap
@@ -336,6 +375,9 @@ src/main/resources/db/migration/   Flyway SQL migrations (never edited once appl
 - [x] **Milestone 3:** PostgreSQL
   - [x] Persistent tracking, Flyway migrations, hourly sync with audit log, history endpoint, retention
   - [x] Review turnaround (time to first review: median, p90, top reviewers, longest waiting) with SQL aggregation
-- [ ] **Milestone 4:** React dashboard (steps 1–2 done: repo list, open-work and review-turnaround cards, backlog history chart, track/untrack)
-- [ ] **Milestone 5:** Docker, CI with GitHub Actions, integration tests
-- [ ] **Milestone 6:** Deploy (with API authentication and rate limiting) and benchmark
+- [x] **Milestone 4:** React dashboard: repo list, open-work and review-turnaround cards, backlog history chart, track/untrack, served by Spring Boot as one app with security headers
+- [ ] **Milestones 5 to 17:** bring DevPulse up to every item of the engineering checklist: foundation, quality gates and CI, data model, GitHub hardening, analytics, reliability, full API, frontend rebuild, security, observability, features, deployment, release. Details in [ROADMAP.md](ROADMAP.md).
+
+## License
+
+[MIT](LICENSE)

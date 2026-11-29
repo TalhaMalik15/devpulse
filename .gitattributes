@@ -1,3 +1,14 @@
-* text=auto eol=lf
-*.cmd text eol=crlf
-*.bat text eol=crlf
+# Normalise line endings in the repository; check files out with the platform's default.
+* text=auto
+
+# Shell scripts must keep LF or they fail on Linux (Docker, CI). Batch files need CRLF.
+*.sh      text eol=lf
+gradlew   text eol=lf
+*.bat     text eol=crlf
+
+# Binary files: never touch their bytes.
+*.jar     binary
+*.png     binary
+*.jpg     binary
+*.ico     binary
+*.woff2   binary

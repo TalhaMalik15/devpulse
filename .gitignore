@@ -1,15 +1,23 @@
-# Maven build output
+# Build output (Gradle; target/ kept for old Maven checkouts)
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
 target/
 
 # Frontend: installed packages and build output (package-lock.json IS committed)
 frontend/node_modules/
 frontend/dist/
 *.tsbuildinfo
+# The built dashboard (npm run build writes it here for Spring Boot to serve)
+backend/src/main/resources/static/
 
 # IDE files
 .idea/
 *.iml
-.vscode/
+.vscode/*
+# ...except shared, non-personal settings
+!.vscode/extensions.json
+out/
 .classpath
 .project
 .settings/
@@ -22,3 +30,4 @@ Thumbs.db
 .env
 .env.*
 *.local.properties
+!.env.example
