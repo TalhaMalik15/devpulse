@@ -19,7 +19,7 @@ function packagesIn(lockfilePath) {
     const lock = JSON.parse(readFileSync(lockfilePath, 'utf8'))
     const found = new Map()
     for (const [path, entry] of Object.entries(lock.packages ?? {})) {
-        if (!path || entry.link || !entry.version || !entry.resolved?.startsWith(registry)) continue
+        if (!path || entry.link || !entry.version || !entry.resolved?.startsWith(`${registry}/`)) continue
         const name = path.slice(path.lastIndexOf('node_modules/') + 'node_modules/'.length)
         found.set(`${name}@${entry.version}`, { name, version: entry.version })
     }
@@ -36,7 +36,7 @@ const tooNew = []
 const failed = []
 
 async function check({ name, version }) {
-    const response = await fetch(`${registry}/${name.replace('/', '%2F')}`, {
+    const response = await fetch(`${registry}/${encodeURIComponent(name)}`, {
         headers: { accept: 'application/json' },
     })
     if (!response.ok) {
